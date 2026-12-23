@@ -1,0 +1,22 @@
+{
+  "plugins": {
+    "cad_drawer": {
+      "name": "Plan Crafter",
+      "dir": ".",
+      "registrar": "cad_drawer.rb",
+      "version": [
+        {
+          "file": "cad_drawer.rb",
+          "const": "VERSION"
+        }
+      ],
+      "build": [
+        {
+          "file": "cad_drawer.rb",
+          "const": "BUILD"
+        }
+      ],
+      "mirrors": []
+    }
+  }
+}

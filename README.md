@@ -4,7 +4,7 @@ Place 2D architectural symbols directly in SketchUp floor plans. Plan Crafter (C
 
 ![Dining layouts in the plan symbol catalog](docs/drafting-dining.png)
 
-**Try it** — Open **Extensions → Plan Crafter**. Choose **All** to place an individual object or **Arrangements** for a complete layout. To reuse geometry from your own drawing, right-click the selection and choose **Add Selection to Plan Crafter**.
+**Try it** â€” Open **Extensions â†’ Plan Crafter**. Choose **All** to place an individual object or **Arrangements** for a complete layout. To reuse geometry from your own drawing, right-click the selection and choose **Add Selection to Plan Crafter**.
 
 <details>
 <summary>More catalog examples</summary>
@@ -19,7 +19,9 @@ Source version **1.10.0**, build **34**. The loader and support folder retain th
 
 ## Installation
 
-For an RBZ release, use SketchUp’s **Extension Manager → Install Extension**. The GitHub source ZIP contains development files. To test from source, copy both `cad_drawer.rb` and the `cad_drawer/` folder into the Plugins directory of a SketchUp test profile and restart SketchUp. Load only one copy.
+1. [Download the source ZIP from GitHub](https://github.com/hamzah1985/plan-crafter/archive/refs/heads/main.zip) and extract it.
+2. Close SketchUp. Copy **both** `cad_drawer.rb` and the entire `cad_drawer/` folder from the extracted directory into your SketchUp **Plugins** directory.
+3. Restart SketchUp and choose **Extensions → Plan Crafter**.
 
 ## Contributing
 
@@ -34,4 +36,4 @@ node test/dialog_smoke.js
 
 ## License
 
-Copyright © 2026 Bogdan Demchenko. Original project code is released under the [GNU General Public License version 3 only](LICENSE). Contributions are welcome under the same license.
+Copyright Â© 2026 Bogdan Demchenko. Original project code is released under the [GNU General Public License version 3 only](LICENSE). Contributions are welcome under the same license.

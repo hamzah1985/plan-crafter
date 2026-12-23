@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shipped-code-compatibility:
+    name: Shipped code / Ruby ${{ matrix.ruby }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby:
+          - "2.2.10"
+          - "2.7"
+          - "3.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Ruby version
+        run: >-
+          docker run --rm
+          ruby:${{ matrix.ruby }}
+          ruby --version
+      - name: Check shipped-code compatibility
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          ruby:${{ matrix.ruby }}
+          ruby Rakefile compatibility
+
+  test-and-package:
+    name: Unit tests and deterministic package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run unit tests
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          ruby:3.2
+          ruby Rakefile test
+      - name: Run dialog smoke test
+        run: node test/dialog_smoke.js
+      - name: Run compatibility checks
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          ruby:3.2
+          ruby Rakefile compatibility
+      - name: Build twice and verify reproducibility
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          ruby:3.2
+          ruby Rakefile determinism
+      - name: Upload validated RBZ
+        uses: actions/upload-artifact@v4
+        with:
+          name: cad-drawer-rbz
+          path: dist/*.rbz
+          if-no-files-found: error

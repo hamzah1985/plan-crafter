@@ -1,0 +1,13 @@
+AllCops:
+  TargetRubyVersion: 2.2
+  DisabledByDefault: true
+  NewCops: disable
+  Include:
+    - cad_drawer.rb
+    - cad_drawer/**/*.rb
+  Exclude:
+    - test/**/*
+    - scripts/**/*
+    - Rakefile
+Lint/Syntax:
+  Enabled: true
