@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Plan Crafter</title>
+<style>
+  /* Plan Crafter utility panel, 380 px wide.
+     Targets SketchUp 2017's Chromium 52 dialog engine: custom properties,
+     flexbox and transitions are available; CSS grid, flex gap and
+     position:sticky are not, so spacing uses margins throughout and the
+     room headers simply scroll where sticky positioning is missing. */
+  :root {
+    --bg: #f5f5f2; --surface: #ffffff; --raise: #fbfbf9;
+    --ink: #1c1f22; --ink2: #50565c; --muted: #63686d;
+    --line: #e1e2de; --line2: #c9cbc6;
+    --accent: #1d63d8; --accent-soft: #e7effc;
+    --warn: #b3261e; --warn-soft: #fcebea;
+    --star: #a36c00; --go: #1f8a4c;
+    --primary: #1c1f22; --on-primary: #ffffff;
+    --plan: #1c1f22; --plan2: #6b7176;
+    --shadow: 0 10px 30px rgba(20, 22, 25, .18), 0 1px 3px rgba(20, 22, 25, .12);
+  }
+  html[data-theme="dark"] {
+    --bg: #1d1f22; --surface: #26292d; --raise: #2b2e33;
+    --ink: #e8e9ea; --ink2: #b7bbbf; --muted: #9a9fa5;
+    --line: #34383d; --line2: #464b51;
+    --accent: #7aa7ff; --accent-soft: #24324b;
+    --warn: #ff8a80; --warn-soft: #3b2322;
+    --star: #f0b429; --go: #5fd08f;
+    --primary: #e8e9ea; --on-primary: #1d1f22;
+    --plan: #e2e4e6; --plan2: #9aa0a6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; overflow: hidden;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px; line-height: 1.4; color: var(--ink); background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button, select, summary { cursor: pointer; }
+  button:focus, input:focus, select:focus, summary:focus, .tile:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--line2); background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .num { font-variant-numeric: tabular-nums; }
+  kbd {
+    display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line2); border-bottom-width: 2px;
+    border-radius: 4px; background: var(--raise); color: var(--ink2);
+    font: 600 11px/16px "Segoe UI", -apple-system, sans-serif; text-align: center;
+  }
+
+  /* ------------------------------------------------------------- top --- */
+  .top { flex: none; padding: 10px 12px 0; background: var(--bg); }
+  .searchrow { display: flex; align-items: center; }
+  .search {
+    flex: 1; min-width: 0; display: flex; align-items: center; height: 36px; padding: 0 6px 0 10px;
+    border: 1px solid var(--line2); border-radius: 9px; background: var(--surface);
+  }
+  .search.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .search-icon { flex: none; width: 16px; height: 16px; margin-right: 8px; color: var(--muted); }
+  #search { flex: 1; min-width: 0; height: 32px; border: 0; background: transparent; font-size: 14px; outline: none; }
+  #search::-webkit-input-placeholder { color: var(--muted); }
+  #search::-webkit-search-cancel-button { display: none; }
+  .search .clear { flex: none; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 17px; line-height: 1; }
+  .search .clear:hover { background: var(--raise); color: var(--ink); }
+  .icon-button {
+    flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: 8px;
+    border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--ink2);
+  }
+  .icon-button:hover, .icon-button.on { border-color: var(--line2); background: var(--surface); }
+  .icon-button svg { width: 18px; height: 18px; }
+  .chips { display: flex; flex-wrap: wrap; padding: 10px 0 4px; }
+  .chip {
+    flex: none; display: flex; align-items: center; min-height: 30px; max-width: 100%; margin: 0 6px 6px 0; padding: 4px 10px;
+    border: 1px solid var(--line2); border-radius: 999px; background: var(--surface); color: var(--ink2); font-size: 13px;
+  }
+  .chip:hover { border-color: var(--muted); }
+  .chip.on { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+  .chip small { margin-left: 5px; font-size: 11px; opacity: .65; }
+  .chip .star-mark { margin-right: 4px; color: var(--star); }
+  .chip.on .star-mark { color: inherit; }
+  .room-filter { display: flex; align-items: center; width: 100%; margin: 2px 0 6px; color: var(--ink2); font-size: 12.5px; }
+  .room-filter span { flex: none; margin-right: 10px; }
+  .room-filter select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--surface); font-size: 13px; }
+
+  /* --------------------------------------------------- selection banner --- */
+  .banner { flex: none; display: flex; align-items: center; margin: 0 12px 8px; padding: 6px 6px 6px 10px; border-radius: 9px; background: var(--accent-soft); font-size: 12.5px; }
+  .banner svg { flex: none; width: 16px; height: 16px; margin-right: 8px; color: var(--accent); }
+  .banner-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .banner-text b { font-weight: 600; }
+  .banner-text .num { color: var(--accent); }
+  .banner button { flex: none; height: 26px; margin-left: 8px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 600; }
+  html[data-theme="dark"] .banner button { color: #0f1b31; }
+  .banner button.ghost, html[data-theme="dark"] .banner button.ghost { border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+  .banner button:disabled { opacity: .45; cursor: default; }
+
+  /* ---------------------------------------------------------- library --- */
+  .library { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 12px 12px; border-top: 1px solid var(--line); }
+  .group-head {
+    position: -webkit-sticky; position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline;
+    padding: 10px 0 2px; background: var(--bg); color: var(--ink2); font-size: 12px; font-weight: 600;
+  }
+  .group-head small { margin-left: 6px; color: var(--muted); font-weight: 400; }
+  /* The top padding keeps the first row's focus ring (2px + 1px offset) out
+     from under the opaque sticky header, which would otherwise paint over it. */
+  .tiles { display: flex; flex-wrap: wrap; margin-right: -8px; padding-top: 4px; }
+  .tile {
+    position: relative; width: 48%; width: calc(50% - 8px); margin: 0 8px 8px 0; padding: 0 0 7px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer;
+    -webkit-user-select: none; user-select: none;
+  }
+  .tile:hover { border-color: var(--line2); }
+  .tile.sel { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+  .tile.placing { border-color: var(--go); box-shadow: 0 0 0 1px var(--go); }
+  .tile.custom .name { font-style: italic; }
+  .art { display: flex; align-items: center; justify-content: center; height: 88px; padding: 9px 12px 3px; }
+  .art svg { display: block; width: 100%; height: 100%; }
+  .tile .name {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    height: 35px; padding: 2px 10px 0; font-size: 13.5px; font-weight: 500; line-height: 1.3;
+  }
+  .tile .meta { display: flex; flex-wrap: wrap; align-items: center; padding: 3px 10px 0; color: var(--muted); font-size: 12px; }
+  .tile .meta .num { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .set-note { width: 100%; margin-top: 2px; font-size: 11px; }
+  .badge { margin-left: auto; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); color: var(--ink2); font-size: 10.5px; font-weight: 600; line-height: 16px; }
+  .favorite-button {
+    position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border: 0; border-radius: 7px;
+    background: transparent; color: var(--muted); font-size: 15px; line-height: 28px; opacity: 0;
+  }
+  .tile:hover .favorite-button, .tile.sel .favorite-button, .favorite-button.on, .favorite-button:focus { opacity: 1; }
+  .favorite-button:hover { background: var(--raise); }
+  .favorite-button.on { color: var(--star); }
+  .library.compact .tile { width: 31%; width: calc(33.333% - 8px); }
+  .library.compact .art { height: 70px; padding: 8px 8px 2px; }
+  .library.compact .tile .name { height: 17px; -webkit-line-clamp: 1; padding: 2px 8px 0; font-size: 12.5px; }
+  .library.compact .tile .meta { padding: 1px 8px 0; font-size: 11px; }
+  .library.compact .badge { display: none; }
+  .empty { padding: 56px 24px; text-align: center; color: var(--muted); font-size: 13px; }
+  .empty strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: 15px; }
+  .empty span { display: block; }
+  .empty .btn { margin-top: 14px; }
+
+  /* Plan pens: shared by tiles, dock thumbnail and the dimensioned preview. */
+  .plan path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .plan .pen-thick { stroke: var(--plan); stroke-width: 1.6; }
+  .plan .pen-normal { stroke: var(--plan); stroke-width: 1.15; }
+  .plan .pen-thin { stroke: var(--plan2); stroke-width: .8; }
+  .plan .pen-dashed { stroke: var(--plan2); stroke-width: .8; stroke-dasharray: 4 3; }
+  .plan .guide { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; opacity: .7; }
+  .plan .dim { stroke: var(--accent); stroke-width: 1; }
+  .plan .dim.hot { stroke-width: 2; }
+  .plan text { fill: var(--accent); font-weight: 600; font-family: "Segoe UI", Arial, sans-serif; }
+  .plan text[data-dimension-jump] { cursor: text; text-decoration: underline; }
+
+  /* ------------------------------------------------------------- dock --- */
+  .dock { flex: none; position: relative; z-index: 4; padding: 10px 12px; border-top: 1px solid var(--line2); background: var(--surface); }
+  .dock-hint { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; }
+  .dock-hint svg { flex: none; width: 18px; height: 18px; margin-right: 10px; }
+  .dock-row { display: flex; align-items: center; }
+  .dock-thumb { flex: none; width: 44px; height: 44px; margin-right: 10px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); }
+  .dock-thumb svg { display: block; width: 100%; height: 100%; }
+  .dock-info { flex: 1; min-width: 0; margin: 0 8px 0 -4px; padding: 2px 4px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+  .dock-info:hover { background: var(--raise); }
+  .dock-name, .dock-size { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dock-name { font-size: 13.5px; font-weight: 600; }
+  .dock-size { color: var(--accent); font-size: 12.5px; }
+  .dock-size.error { color: var(--warn); }
+  .dock.placing { background: var(--raise); }
+  .pulse { flex: none; width: 10px; height: 10px; margin: 0 12px 0 4px; border-radius: 50%; background: var(--go); -webkit-animation: pulse 1.6s infinite; animation: pulse 1.6s infinite; }
+  @-webkit-keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(31, 138, 76, .45); } 70% { box-shadow: 0 0 0 9px rgba(31, 138, 76, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 138, 76, 0); } }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(31, 138, 76, .45); } 70% { box-shadow: 0 0 0 9px rgba(31, 138, 76, 0); } 100% { box-shadow: 0 0 0 0 rgba(31, 138, 76, 0); } }
+  .placing-text { flex: 1; min-width: 0; }
+  .placing-text b, .placing-text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .placing-text b { font-size: 13.5px; }
+  .placing-text span { color: var(--muted); font-size: 12px; }
+  .placing-text span.error { color: var(--warn); white-space: normal; }
+  .btn.icon-btn { padding: 0 9px; }
+  .btn.icon-btn svg { margin-right: 0; }
+  .key-row { display: flex; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line2); }
+  .key-chip {
+    display: flex; align-items: center; height: 28px; margin: 0 6px 6px 0; padding: 0 8px 0 4px;
+    border: 1px solid var(--line2); border-radius: 7px; background: var(--surface); color: var(--ink2); font-size: 12px;
+  }
+  .key-chip:hover { border-color: var(--muted); color: var(--ink); }
+  .key-chip kbd { margin-right: 5px; }
+  .facing { display: flex; margin-right: 6px; }
+  .facing .key-chip { margin-right: 2px; padding: 0 2px 0 4px; }
+  .facing .key-chip kbd { margin-right: 2px; }
+  .key-chip.on { border-color: var(--go); color: var(--ink); }
+  .key-note { width: 100%; color: var(--muted); font-size: 11.5px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px;
+    border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); font-size: 13.5px; font-weight: 600; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn svg { width: 16px; height: 16px; margin-right: 6px; }
+  .btn + .btn { margin-left: 8px; }
+  .btn.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+  .btn.primary:hover { opacity: .9; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.grow { flex: 1; min-width: 0; }
+  .link { margin-left: auto; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 500; }
+  .link:hover { text-decoration: underline; }
+
+  /* ------------------------------------------------------------ sheet --- */
+  .sheet {
+    position: absolute; z-index: 6; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+    background: var(--bg); -webkit-transform: translateY(102%); transform: translateY(102%); transition: transform .22s ease;
+  }
+  .sheet.open { -webkit-transform: none; transform: none; }
+  .sheet-head { flex: none; display: flex; align-items: center; padding: 8px 6px 8px 4px; border-bottom: 1px solid var(--line); }
+  .sheet-head .icon-button { margin-left: 4px; }
+  .sheet-title { flex: 1; min-width: 0; padding-left: 4px; }
+  .sheet[aria-hidden="true"] { visibility:hidden; }
+  .sheet-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+  .sheet-meta { color: var(--muted); font-size: 12px; }
+  .edit-note { flex: none; display: flex; align-items: center; margin: 10px 12px 0; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12.5px; }
+  .edit-note svg { flex: none; width: 15px; height: 15px; margin-right: 8px; color: var(--accent); }
+  .sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 16px; }
+  .preview { height: 180px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); transition: opacity .15s; }
+  @media (max-height: 560px) { .preview { height: 144px; } }
+  .preview.pending { opacity: .5; }
+  .preview svg { display: block; width: 100%; height: 100%; }
+  .overall { padding: 8px 2px 0; color: var(--ink2); font-size: 12.5px; }
+  .overall b { color: var(--ink); font-weight: 600; }
+  .overall span { display: block; }
+  .section { margin-top: 16px; }
+  .section-title { display: flex; align-items: center; margin-bottom: 8px; color: var(--ink2); font-size: 12px; font-weight: 600; }
+  .section-note { margin-left: 6px; color: var(--muted); font-weight: 400; }
+  .sizes { display: flex; flex-wrap: wrap; margin-right: -6px; }
+  .size-chip { margin: 0 6px 6px 0; padding: 4px 9px; border: 1px solid var(--line2); border-radius: 7px; background: var(--surface); text-align: left; line-height: 1.25; }
+  .size-chip:hover { border-color: var(--muted); }
+  .size-chip b { display: block; font-size: 12.5px; font-weight: 600; }
+  .size-chip span { color: var(--muted); font-size: 11px; }
+  .size-chip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .fields { display: flex; flex-wrap: wrap; margin-right: -10px; }
+  .field { display: block; width: 48%; width: calc(50% - 10px); margin: 0 10px 10px 0; }
+  .field.full { width: 97%; width: calc(100% - 10px); }
+  .field-label { display: block; margin-bottom: 4px; color: var(--ink2); font-size: 12px; }
+  .field-input { display: flex; align-items: center; height: 38px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); }
+  .field-input.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field-input input { flex: 1; min-width: 0; height: 34px; border: 0; background: transparent; color: var(--accent); font-size: 15px; font-weight: 500; outline: none; }
+  .field-input em { margin-left: 6px; color: var(--muted); font-size: 12px; font-style: normal; }
+  .field.bad .field-input { border-color: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+  .field.bad input { color: var(--warn); }
+  .message { margin: 0 0 6px; padding: 7px 10px; border-radius: 7px; background: var(--raise); color: var(--ink2); font-size: 12.5px; }
+  .message.error { background: var(--warn-soft); color: var(--warn); }
+  .hint { color: var(--muted); font-size: 12px; }
+  .option { display: flex; flex-direction: column; align-items: stretch; margin-bottom: 12px; }
+  .option-label { margin-bottom: 5px; color: var(--ink2); font-size: 12.5px; }
+  .option-control { min-width: 0; }
+  .option-control select, .option-control input {
+    width: 100%; height: 34px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--surface); font-size: 13px;
+  }
+  .option-control .unit-input { display: flex; align-items: center; }
+  .option-control .unit-input input { flex: 1; min-width: 0; }
+  .option-control .unit-input em { margin-left: 6px; color: var(--muted); font-size: 12px; font-style: normal; }
+  .stepper { display: flex; }
+  .stepper button { flex: none; width: 34px; height: 34px; border: 1px solid var(--line2); background: var(--surface); font-size: 16px; line-height: 1; }
+  .stepper button:first-child { border-radius: 7px 0 0 7px; }
+  .stepper button:last-child { border-radius: 0 7px 7px 0; }
+  .stepper input { flex: 1; min-width: 0; border-radius: 0; border-left: 0; border-right: 0; text-align: center; }
+  .seg { display: flex; flex-wrap: wrap; padding: 2px; border: 1px solid var(--line2); border-radius: 8px; background: var(--raise); }
+  .seg-button { flex: 1 1 70px; min-width: 0; min-height: 32px; padding: 5px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ink2); font-size: 12.5px; white-space: normal; overflow-wrap: break-word; }
+  .seg-button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .14); }
+  html[data-theme="dark"] .seg-button.on { background: #3a3e44; }
+  .disclosure summary { color: var(--ink2); font-size: 12px; font-weight: 600; outline: none; }
+  .disclosure[open] summary { margin-bottom: 10px; }
+  .place-row { display: flex; align-items: flex-start; }
+  .anchor-picker { flex: none; width: 128px; margin-right: 14px; }
+  .anchor-picker svg { display: block; width: 128px; height: 86px; }
+  .anchor-picker .footprint { fill: var(--surface); stroke: var(--line2); stroke-width: 1.2; }
+  .anchor-picker .ghost path { opacity: .35; }
+  .anchor-picker .point { fill: var(--surface); stroke: var(--muted); stroke-width: 1.4; cursor: pointer; }
+  .anchor-picker .point:hover { stroke: var(--accent); }
+  .anchor-picker .point.on { fill: var(--accent); stroke: var(--accent); }
+  .anchor-caption { margin-top: 2px; color: var(--ink2); font-size: 12px; text-align: center; }
+  .toggles { flex: 1; min-width: 0; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 6px 0; border: 0; background: transparent; color: var(--ink2); font-size: 12.5px; text-align: left; }
+  .switch { flex: none; position: relative; width: 32px; height: 18px; margin-left: 10px; border-radius: 9px; background: var(--line2); transition: background .15s; }
+  .switch:after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch-row[aria-checked="true"] .switch { background: var(--accent); }
+  .switch-row[aria-checked="true"] .switch:after { left: 16px; }
+  .sheet-foot { flex: none; display: flex; padding: 10px 12px; border-top: 1px solid var(--line2); background: var(--surface); }
+  .sheet-foot .btn { height: auto; min-height: 36px; padding: 8px 10px; white-space: normal; overflow-wrap: break-word; }
+  .sheet-foot .btn[hidden] + .btn { margin-left: 0; }
+
+  /* ------------------------------------------- menu, settings, toast --- */
+  .menu { position: absolute; z-index: 9; min-width: 236px; max-width: 320px; max-height: 70%; overflow-y: auto; padding: 5px; border: 1px solid var(--line2); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+  .menu-item { display: flex; align-items: center; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; text-align: left; }
+  .menu-item:hover, .menu-item:focus { background: var(--raise); outline: none; }
+  .menu-item.danger { color: var(--warn); }
+  .menu-item .check { width: 16px; margin-right: 8px; color: var(--accent); }
+  .menu-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-row { display: flex; align-items: center; }
+  .menu-row .menu-item { flex: 1; min-width: 0; }
+  .menu-remove { flex: none; width: 28px; height: 28px; margin-left: 2px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 16px; }
+  .menu-remove:hover { background: var(--warn-soft); color: var(--warn); }
+  .menu-head { padding: 6px 10px 3px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .menu-sep { margin: 5px 4px; border-top: 1px solid var(--line); }
+  .settings { position: absolute; z-index: 8; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .settings-head { flex: none; display: flex; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .settings-head h2 { flex: 1; font-size: 15px; }
+  .settings-body { flex: 1; overflow-y: auto; padding: 4px 12px 16px; }
+  .group { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .group h3 { margin-bottom: 8px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .group p { color: var(--ink2); font-size: 12.5px; line-height: 1.5; }
+  .group .option:last-child { margin-bottom: 0; }
+  .keys-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .keys-table td { padding: 4px 0; color: var(--ink2); }
+  .keys-table td:first-child { width: 96px; }
+  .about { margin-top: 16px; color: var(--muted); font-size: 11.5px; text-align: center; }
+  #settingNotice { margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .toast {
+    position: absolute; z-index: 10; left: 12px; right: 12px; bottom: 78px; padding: 9px 12px; border-radius: 9px;
+    background: var(--primary); color: var(--on-primary); font-size: 13px; box-shadow: var(--shadow);
+    opacity: 0; -webkit-transform: translateY(8px); transform: translateY(8px); transition: opacity .18s, transform .18s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; -webkit-transform: none; transform: none; }
+  .toast.error { background: var(--warn); color: #fff; }
+  html[data-theme="dark"] .toast.error { color: #1d1f22; }
+  #tooltip { position: fixed; z-index: 100; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: var(--primary); color: var(--on-primary); font-size: 12.5px; pointer-events: none; }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="searchrow">
+      <div class="search" id="searchBox">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+        <label class="sr-only" for="search">Search blocks</label>
+        <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search blocks" aria-controls="grid">
+        <kbd id="slashHint" aria-hidden="true">/</kbd>
+        <button id="clearSearch" type="button" class="clear" aria-label="Clear search" data-tooltip="Clear search (Esc)" hidden>&times;</button>
+      </div>
+      <button id="menuButton" type="button" class="icon-button" aria-haspopup="true" aria-expanded="false" aria-label="Library and settings" data-tooltip="Library and settings">
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>
+      </button>
+    </div>
+    <nav id="chips" class="chips" aria-label="Filter blocks"></nav>
+  </header>
+  <div id="selectionBanner" class="banner" role="status" hidden></div>
+
+  <main id="catalog" class="library">
+    <div id="grid" role="list" aria-label="Blocks"></div>
+    <div id="empty" class="empty" hidden>
+      <strong id="emptyTitle">No blocks found</strong>
+      <span>Search by name, room or size, such as “king”, “bathroom” or “1500”.</span>
+      <button type="button" class="btn reset-filters">Clear search</button>
+    </div>
+  </main>
+
+  <footer id="dock" class="dock"></footer>
+
+  <section id="sheet" class="sheet" aria-label="Block details" aria-hidden="true">
+    <div class="sheet-head">
+      <button id="closeSheet" type="button" class="icon-button" aria-label="Back to library" data-tooltip="Back to library (Esc)">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 8l5 5 5-5"/></svg>
+      </button>
+      <div class="sheet-title"><div id="sheetName" class="sheet-name"></div><div id="sheetMeta" class="sheet-meta"></div></div>
+      <button id="sheetMenuButton" type="button" class="icon-button" aria-haspopup="true" aria-expanded="false" aria-label="More actions" data-tooltip="Presets, export and reset">
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>
+      </button>
+    </div>
+    <div id="editNote" class="edit-note" hidden></div>
+    <div id="sheetBody" class="sheet-body">
+      <div id="detailPreview" class="preview" aria-label="Plan preview"></div>
+      <div id="liveDimensions" class="overall" role="status" aria-live="polite"></div>
+      <section id="sizesSection" class="section" hidden>
+        <h2 class="section-title"><span id="sizesTitle">Standard sizes</span><span id="sizesState" class="section-note"></span></h2>
+        <div id="sizes" class="sizes"></div>
+      </section>
+      <section id="dimensionEditor" class="section">
+        <h2 class="section-title">Dimensions<button id="resetDimensions" type="button" class="link">Reset</button></h2>
+        <div id="dimensionFields" class="fields"></div>
+        <button type="button" id="proportionalToggle" class="switch-row" role="switch" aria-checked="true" hidden data-tooltip="Scale the whole symbol evenly: change one size and the other follows">Keep proportions<span class="switch"></span></button>
+        <p id="dimensionMessage" class="message" role="status" aria-live="polite" hidden></p>
+        <p class="hint">Click a blue dimension on the drawing to edit it. Values use the model units; 150cm, 1.5m or 5' also work.</p>
+      </section>
+      <section id="optionsSection" class="section" hidden>
+        <h2 class="section-title">Options</h2>
+        <div id="blockOptions"></div>
+        <p id="resizeHint" class="hint"></p>
+      </section>
+      <details id="drawingSection" class="section disclosure" hidden>
+        <summary>Drawing and planning guides</summary>
+        <div id="drawingOptions"></div>
+      </details>
+      <section class="section">
+        <h2 class="section-title">Placement</h2>
+        <div class="place-row">
+          <div id="anchorPicker" class="anchor-picker"></div>
+          <div class="toggles">
+            <button type="button" id="sheetRepeat" class="switch-row" role="switch" aria-checked="false">Repeat placement<span class="switch"></span></button>
+            <button type="button" id="sheetAlign" class="switch-row" role="switch" aria-checked="true">Align to nearby edges<span class="switch"></span></button>
+            <p class="hint">Tab cycles the insertion point while placing.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="dimensionFooter" class="sheet-foot">
+      <button id="drawOpening" type="button" class="btn grow" hidden data-tooltip="Draw it by clicking two points in the model">Draw</button>
+      <button id="placeCopy" type="button" class="btn grow" hidden>Place copy</button>
+      <button id="updateDimensions" type="button" class="btn primary grow" hidden>Update selected</button>
+      <button id="placeDimensions" type="button" class="btn primary grow">Place</button>
+    </div>
+  </section>
+
+  <section id="settingsPanel" class="settings" aria-label="Settings" hidden>
+    <div class="settings-head"><h2>Settings</h2><button id="closeSettings" type="button" class="btn">Done</button></div>
+    <div class="settings-body">
+      <section class="group"><h3>Appearance</h3>
+        <div class="option"><span class="option-label">Theme</span><div class="option-control seg" role="group" aria-label="Theme">
+          <button type="button" class="seg-button theme-button" data-theme-choice="light">Light</button>
+          <button type="button" class="seg-button theme-button" data-theme-choice="dark">Dark</button></div></div>
+        <div class="option"><span class="option-label">Library cards</span><div class="option-control seg" role="group" aria-label="Library cards">
+          <button type="button" class="seg-button density-button" data-density="comfortable">2 columns</button>
+          <button type="button" class="seg-button density-button" data-density="compact">3 columns</button></div></div>
+      </section>
+      <section class="group"><h3>Placement defaults</h3>
+        <button type="button" id="settingRepeat" class="switch-row" role="switch" aria-checked="false">Repeat placement<span class="switch"></span></button>
+        <button type="button" id="settingAlign" class="switch-row" role="switch" aria-checked="true">Align to nearby edges<span class="switch"></span></button>
+        <label class="option" for="settingAnchor"><span class="option-label">Insertion point</span><span class="option-control"><select id="settingAnchor">
+          <option value="center">Center</option><option value="back">Back center</option><option value="corner">Back-left corner</option>
+          <option value="front">Front midpoint</option><option value="left">Left midpoint</option><option value="right">Right midpoint</option>
+          <option value="hinge">Hinge</option><option value="insertion">Saved insertion point</option></select></span></label>
+      </section>
+      <section class="group"><h3>While placing</h3>
+        <table class="keys-table">
+          <tr><td><kbd>Tab</kbd></td><td>Cycle the insertion point</td></tr>
+          <tr><td><kbd>A</kbd></td><td>Lock to the wall edge under the cursor</td></tr>
+          <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd></td><td>Rotate</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Flip</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Finish placing</td></tr>
+        </table>
+      </section>
+      <section class="group"><h3>Units</h3>
+        <p>Dimensions follow the model units. Any field also accepts an explicit unit, such as 150cm or 5'.</p>
+      </section>
+      <p id="settingNotice" role="status"></p>
+      <footer id="about" class="about"></footer>
+    </div>
+  </section>
+
+  <div id="menu" class="menu" role="menu" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="tooltip" role="tooltip" hidden></div>
+
+<script>
+var CD = (function () {
+  var data = null;
+  var activeCat = "all";
+  var activeView = "all";
+  var activeSource = "all";
+  var query = "";
+  var density = "compact";
+  var selectedId = null;
+  var sheetOpen = false;
+  var editingSelection = false;
+  var usingPersonalPreset = false;
+  var dimensionBlock = null;
+  var drafts = {};
+  var drivers = {};
+  var previews = {};
+  var draftStates = {};
+  var dimensionSequence = 0;
+  var dimensionTimer = null;
+  var customWidths = {};
+  var customPreviews = {};
+  var customPreviewTimer = null;
+  var customRequests = {};
+  var modelSelection = { count: 0 };
+  var menuOwner = null;
+  var toastTimer = null;
+  var preferenceTimers = {};
+  var personalPresets = [];
+  var theme = "light";
+
+  var fallbackAliases = {
+    "sofa": "couch settee lounge",
+    "toilet": "wc lavatory",
+    "vanity": "basin sink washbasin",
+    "wardrobe": "closet cupboard armoire",
+    "fridge": "refrigerator freezer",
+    "cooktop": "hob stove range",
+    "chair": "seat",
+    "desk": "workstation office table",
+    "bathtub": "bath tub",
+    "nightstand": "bedside table"
+  };
+  var dimensionLabels = { width: "Width", depth: "Depth / length", bed_width: "Bed width", bed_length: "Bed length",
+    nightstand_width: "Nightstand width", nightstand_depth: "Nightstand depth", gap: "Bedside gap" };
+  var drawingKeys = { drawing_scale: true, clearance: true, clearance_size: true };
+  // [anchor, x, y] on the drawing as shown: the back edge is at the top.
+  var anchorPoints = [["corner", 0, 0], ["back", 0.5, 0], ["right", 1, 0.5], ["left", 0, 0.5], ["center", 0.5, 0.5], ["front", 0.5, 1]];
+
+  var icons = {
+    cursor: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3v12l3.2-3 2.3 5 2-1-2.3-4.8H15z"/></svg>',
+    sliders: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 6h7M15 6h1M4 14h1M9 14h7"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>',
+    cube: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2.5l6.5 3.7v7.6L10 17.5l-6.5-3.7V6.2z"/><path d="M3.5 6.2L10 10l6.5-3.8M10 10v7.5"/></svg>',
+    check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10l4 4 8-8"/></svg>',
+    place: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3l10 6-4.5 1.4L8.8 15z"/></svg>',
+    draw: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.4 3.6l4 4-8.6 8.6-4.6 1 1-4.6z"/><path d="M10.4 5.6l4 4"/></svg>'
+  };
+
+  // ------------------------------------------------------------ helpers --
+  function html(value) {
+    return String(value === null || value === undefined ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function attr(value) { return html(value); }
+  function token(value) {
+    return encodeURIComponent(String(value === null || value === undefined ? "" : value))
+      .replace(/'/g, "%27").replace(/\"/g, "%22");
+  }
+  function untoken(value) {
+    try { return decodeURIComponent(value || ""); } catch (_error) { return ""; }
+  }
+  function finite(value, fallback) {
+    var number = Number(value);
+    return isFinite(number) ? number : fallback;
+  }
+  function positiveFinite(value, fallback) {
+    var number = Number(value);
+    return isFinite(number) && number > 0 ? number : fallback;
+  }
+  function isArray(value) { return Object.prototype.toString.call(value) === "[object Array]"; }
+  function array(value) { return isArray(value) ? value : []; }
+  function own(object, key) { return !!object && Object.prototype.hasOwnProperty.call(object, key); }
+  function hasClass(el, name) {
+    return !!(el && typeof el.className === "string" && (" " + el.className + " ").indexOf(" " + name + " ") >= 0);
+  }
+  function closest(el, cls) {
+    while (el && el !== document.body) {
+      if (hasClass(el, cls)) { return el; }
+      el = el.parentNode;
+    }
+    return null;
+  }
+  function byId(id) { return document.getElementById(id); }
+  function callBridge(name, args, alternate) {
+    var bridge = window.sketchup || {};
+    var fn = bridge[name] || (alternate ? bridge[alternate] : null);
+    if (typeof fn === "function") { fn.apply(bridge, args || []); return true; }
+    return false;
+  }
+  function savePreference(key, value, delayed) {
+    function send() { preferenceTimers[key] = null; callBridge("preference", [key, value]); }
+    if (preferenceTimers[key]) { window.clearTimeout(preferenceTimers[key]); preferenceTimers[key] = null; }
+    if (!delayed) { send(); return; }
+    preferenceTimers[key] = window.setTimeout(send, 240);
+  }
+  function setPreference(key, value) {
+    if (data) { data.preferences = data.preferences || {}; data.preferences[key] = value; }
+    savePreference(key, value, false);
+  }
+  function toast(message, error) {
+    var el = byId("toast");
+    el.textContent = message;
+    el.className = "toast show" + (error ? " error" : "");
+    if (toastTimer) { window.clearTimeout(toastTimer); }
+    toastTimer = window.setTimeout(function () { el.className = "toast"; toastTimer = null; }, error ? 4200 : 2400);
+  }
+
+  // ------------------------------------------------------------ catalog --
+  function sourceFor(block) {
+    if (!block) { return "built_in"; }
+    if (block.source) { return String(block.source); }
+    if (array(block.sources).length) { return String(block.sources[0]); }
+    return "built_in";
+  }
+  function sourceDefinition(id) {
+    var sources = array(data && data.sources), i;
+    for (i = 0; i < sources.length; i++) {
+      if (sources[i] && String(sources[i].id) === String(id)) { return sources[i]; }
+    }
+    return null;
+  }
+  function sourceMatches(block) {
+    var sources, i;
+    if (!block) { return false; }
+    if (activeSource === "all") { return true; }
+    sources = array(block.sources);
+    if (!sources.length) { return sourceFor(block) === activeSource; }
+    for (i = 0; i < sources.length; i++) {
+      if (String(sources[i]) === activeSource) { return true; }
+    }
+    return false;
+  }
+  function validBlocks(value) {
+    var values = array(value), result = [], i;
+    for (i = 0; i < values.length; i++) {
+      if (values[i] && typeof values[i] === "object") { result.push(values[i]); }
+    }
+    return result;
+  }
+  function catalogBlocks() {
+    var libraries = (data && data.libraries) || {}, selected = libraries[activeSource];
+    var sources, combined, seen, i, j, blocks, id;
+    if (isArray(selected)) { return validBlocks(selected); }
+    if (activeSource !== "all") { return array(data && data.blocks); }
+    sources = array(data && data.sources); combined = []; seen = {};
+    for (i = 0; i < sources.length; i++) {
+      if (!sources[i]) { continue; }
+      blocks = validBlocks(libraries[sources[i].id]);
+      for (j = 0; j < blocks.length; j++) {
+        id = sourceFor(blocks[j]) + "\n" + String(blocks[j].id);
+        if (!seen[id]) { seen[id] = true; combined.push(blocks[j]); }
+      }
+    }
+    return combined.length ? combined : array(data && data.blocks);
+  }
+  function isMyBlock(block) {
+    var source;
+    if (!block) { return false; }
+    source = sourceDefinition(sourceFor(block));
+    return block.manageable === true || !!(source && (source.kind === "user" || source.kind === "personal")) ||
+      sourceFor(block) === "my_blocks" || sourceFor(block) === "my";
+  }
+  function isImportedPackSource(source) {
+    return !!source && (source.kind === "pack" || source.kind === "imported" || String(source.id || "").indexOf("pack:") === 0);
+  }
+  function capability(name) {
+    var caps = (data && data.capabilities) || {};
+    if (array(caps).length) { return caps.indexOf(name) >= 0; }
+    return caps[name] === true || caps[name.replace(/_([a-z])/g, function (_m, c) { return c.toUpperCase(); })] === true;
+  }
+  function isFavorite(id) { return idIn(array(data && data.favorites), id); }
+  function idIndex(list, id) {
+    var i;
+    for (i = 0; i < list.length; i++) { if (String(list[i]) === String(id)) { return i; } }
+    return -1;
+  }
+  function idIn(list, id) { return idIndex(list, id) >= 0; }
+  function categoryName(id) {
+    var categories = array(data && data.categories), i;
+    for (i = 0; i < categories.length; i++) {
+      if (categories[i] && String(categories[i].id) === String(id)) { return String(categories[i].name || ""); }
+    }
+    return "";
+  }
+  function validChoice(list, id) {
+    var i;
+    for (i = 0; i < list.length; i++) { if (list[i] && String(list[i].id) === String(id)) { return true; } }
+    return false;
+  }
+  function sourceChoice(list, id) { return String(id) === "all" || validChoice(list, id); }
+  function normalize(value) {
+    return String(value || "").toLowerCase().replace(/[\u2010-\u2015]/g, "-")
+      .replace(/[\u0000-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u00bf]+/g, " ")
+      .replace(/^\s+|\s+$/g, "");
+  }
+  function searchText(block) {
+    var bits, name, key;
+    if (!block) { return ""; }
+    bits = [block.name, block.id, categoryName(block.cat), block.preset === true ? "set arrangement" : "", sizeText(block)]
+      .concat(array(block.tags)).concat(array(block.aliases)).concat(array(block.keywords));
+    name = normalize(block.name);
+    for (key in fallbackAliases) {
+      if (own(fallbackAliases, key) && name.indexOf(key) >= 0) { bits.push(fallbackAliases[key]); }
+    }
+    return normalize(bits.join(" "));
+  }
+  function searchMatches(block) {
+    var words = normalize(query).split(" "), haystack = searchText(block), i;
+    if (!normalize(query)) { return true; }
+    for (i = 0; i < words.length; i++) {
+      if (words[i] && haystack.indexOf(words[i]) < 0) { return false; }
+    }
+    return true;
+  }
+  function blockById(id) {
+    var blocks = catalogBlocks(), i;
+    for (i = 0; i < blocks.length; i++) {
+      if (blocks[i] && String(blocks[i].id) === String(id)) { return blocks[i]; }
+    }
+    return null;
+  }
+  function customSpec(block) {
+    var specs = (data && data.customSpecs) || {}, base;
+    if (!block) { return null; }
+    base = String(block.customBase || block.id || "").replace(/^custom_/, "");
+    return specs[base] || specs[block.id] || block.customSpec || null;
+  }
+  function setPieces(block) {
+    var items = (block && block.set_items) || {}, total = 0, key;
+    for (key in items) {
+      if (own(items, key) && key !== "seats" && key !== "sleeping_places") { total += finite(items[key], 0); }
+    }
+    return total;
+  }
+
+  // -------------------------------------------------------------- units --
+  function displayUnit() {
+    var source = data && data.unit && typeof data.unit === "object" ? data.unit : {};
+    var dp = Math.floor(finite(source.dp, 0));
+    return { label: String(source.label || "mm"), mm_per: positiveFinite(source.mm_per, 1), dp: Math.max(0, Math.min(20, dp)) };
+  }
+  function fmtLen(mm) {
+    var unit = displayUnit(), text = (finite(mm, 0) / unit.mm_per).toFixed(unit.dp);
+    return unit.dp > 0 ? text.replace(/\.?0+$/, "") : text;
+  }
+  function fieldText(mm) {
+    return String(Number((finite(mm, 0) / displayUnit().mm_per).toPrecision(15)));
+  }
+  function fmtDimensions(width, depth) { return fmtLen(width) + " × " + fmtLen(depth) + " " + displayUnit().label; }
+  function fmtSize(block) { return fmtDimensions(block.w, block.d); }
+  function isSleepArrangement(block) {
+    return !!(block && finite(block.sleep_w, 0) > 0 && finite(block.sleep_d, 0) > 0 && finite(block.nightstand_count, 0) > 0);
+  }
+  function sizeText(block, card) {
+    var width;
+    if (!block) { return ""; }
+    card = card || block;
+    if (card.custom && !card.dimensions) {
+      width = own(customWidths, card.id) ? customWidths[card.id] : defaultCustomWidth(card);
+      return fmtLen(width) + " " + displayUnit().label + " wide";
+    }
+    if (block.dimensions && block.dimensions.bed_width) { return fmtDimensions(block.dimensions.bed_width, block.dimensions.bed_length); }
+    if (isSleepArrangement(block)) { return fmtDimensions(block.sleep_w, block.sleep_d); }
+    return fmtSize(block);
+  }
+
+  // ---------------------------------------------------------------- svg --
+  function styleOf(block, index) {
+    var styles = block && block.lineStyles, s;
+    if (isArray(styles) && index < styles.length) {
+      s = String(styles[index]);
+      if (s === "thick" || s === "thin" || s === "dashed") { return s; }
+    }
+    return "normal";
+  }
+  function svgNumber(value) {
+    var number = Number(value);
+    if (!isFinite(number)) { return null; }
+    return number === 0 ? "0" : String(Math.round(number * 1000) / 1000);
+  }
+  // Consecutive segments that continue a pen's previous one extend its
+  // subpath, so tessellated arcs keep one dash pattern and real joins
+  // instead of restarting on every short chord (door swings read solid).
+  function planGeometry(block) {
+    var segments = array(block && block.segments), paths = { thick: "", normal: "", thin: "", dashed: "" };
+    var ends = { thick: "", normal: "", thin: "", dashed: "" };
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, count = 0, i, s, x1, y1, x2, y2, pen, start, end;
+    for (i = 0; i < segments.length; i++) {
+      s = segments[i];
+      if (array(s).length < 4) { continue; }
+      x1 = Number(s[0]); y1 = -Number(s[1]); x2 = Number(s[2]); y2 = -Number(s[3]);
+      if (!isFinite(x1) || !isFinite(y1) || !isFinite(x2) || !isFinite(y2) || (x1 === x2 && y1 === y2)) { continue; }
+      pen = styleOf(block, i);
+      start = svgNumber(x1) + " " + svgNumber(y1);
+      end = svgNumber(x2) + " " + svgNumber(y2);
+      paths[pen] += (ends[pen] === start ? "" : "M" + start) + "L" + end;
+      ends[pen] = end;
+      minX = Math.min(minX, x1, x2); minY = Math.min(minY, y1, y2);
+      maxX = Math.max(maxX, x1, x2); maxY = Math.max(maxY, y1, y2);
+      count += 1;
+    }
+    if (!count) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
+    return { paths: paths, bounds: [minX, minY, maxX, maxY] };
+  }
+  function penPaths(paths) {
+    var out = "", pens = ["thick", "normal", "thin", "dashed"], i;
+    for (i = 0; i < pens.length; i++) {
+      if (paths[pens[i]]) { out += '<path class="pen-' + pens[i] + '" d="' + attr(paths[pens[i]]) + '"/>'; }
+    }
+    return out;
+  }
+  function svgFor(block) {
+    var geometry = planGeometry(block), b = geometry.bounds;
+    var extent = Math.max(b[2] - b[0], b[3] - b[1], 1), pad = extent * 0.05;
+    return '<svg class="plan block-thumbnail" data-block-id="' + attr(token((block && block.id) || "preview")) +
+      '" viewBox="' + attr([svgNumber(b[0] - pad), svgNumber(b[1] - pad), svgNumber(b[2] - b[0] + 2 * pad), svgNumber(b[3] - b[1] + 2 * pad)].join(" ")) +
+      '" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">' + penPaths(geometry.paths) + "</svg>";
+  }
+  // Architectural dimension lines under and left of the drawing. The labels
+  // are the dimension fields: clicking one focuses its input.
+  function dimensionSvgFor(block, widthOnly) {
+    var geometry = planGeometry(block), b = geometry.bounds, w = Number(block.w), d = Number(block.d);
+    var custom = !!widthOnly || !block.dimensions, dims = custom ? {} : block.dimensions, x = 0, y = 0, dw = w, dd = d, wkey = "width", dkey = "depth";
+    var guides = array(block.clearanceSegments), ann = "", guide = "", i, g, extent, fs, off, tick, bottom, left, bounds;
+    if (dims.bed_width) {
+      x = block.bed_x !== undefined ? Number(block.bed_x) : Number(dims.nightstand_width) + Number(dims.gap);
+      dw = Number(dims.bed_width); dd = Number(dims.bed_length);
+      y = d - dd; wkey = "bed_width"; dkey = "bed_length";
+    } else if (block.dimensionContext === "table" || block.dimensionContext === "desks") {
+      dw = Number(dims.width); dd = Number(dims.depth);
+      x = block.dimensionContext === "desks" ? 0 : (w - dw) / 2;
+      y = block.dimensionContext === "desks" ? 600 : (d - dd) / 2;
+    }
+    if (custom && finite(block.clear_w, 0) > 0) { dw = Number(block.clear_w); x = (w-2*dw)/2; }
+    extent = Math.max(b[2] - b[0], b[3] - b[1], 1);
+    off = extent * 0.08; tick = extent * 0.022;
+    bounds = [b[0], b[1], b[2], b[3]];
+    for (i = 0; i < guides.length; i++) {
+      g = guides[i];
+      guide += "M" + svgNumber(g[0]) + " " + svgNumber(-g[1]) + "L" + svgNumber(g[2]) + " " + svgNumber(-g[3]);
+      bounds[0] = Math.min(bounds[0], g[0], g[2]); bounds[2] = Math.max(bounds[2], g[0], g[2]);
+      bounds[1] = Math.min(bounds[1], -g[1], -g[3]); bounds[3] = Math.max(bounds[3], -g[1], -g[3]);
+    }
+    extent = Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1], 1);
+    fs = extent * 0.045;
+    bottom = Math.max(bounds[3], -y) + off; left = Math.min(bounds[0], x) - off;
+    ann += '<path class="dim dim-' + wkey + '" d="M' + svgNumber(x) + " " + svgNumber(-y) + "V" + svgNumber(bottom + tick) +
+      "M" + svgNumber(x + dw) + " " + svgNumber(-y) + "V" + svgNumber(bottom + tick) +
+      "M" + svgNumber(x) + " " + svgNumber(bottom) + "H" + svgNumber(x + dw) +
+      "M" + svgNumber(x - tick) + " " + svgNumber(bottom + tick) + "l" + svgNumber(2 * tick) + " " + svgNumber(-2 * tick) +
+      "M" + svgNumber(x + dw - tick) + " " + svgNumber(bottom + tick) + "l" + svgNumber(2 * tick) + " " + svgNumber(-2 * tick) + '"/>';
+    ann += '<text role="button" tabindex="0" data-dimension-jump="' + attr(wkey) + '" aria-label="Edit width" text-anchor="middle" font-size="' +
+      svgNumber(fs) + '" x="' + svgNumber(x + dw / 2) + '" y="' + svgNumber(bottom + fs * 1.25) + '">' + html(fmtLen(dw)) + "</text>";
+    if (!custom) {
+      ann += '<path class="dim dim-' + dkey + '" d="M' + svgNumber(x) + " " + svgNumber(-y) + "H" + svgNumber(left - tick) +
+        "M" + svgNumber(x) + " " + svgNumber(-y - dd) + "H" + svgNumber(left - tick) +
+        "M" + svgNumber(left) + " " + svgNumber(-y) + "V" + svgNumber(-y - dd) +
+        "M" + svgNumber(left - tick) + " " + svgNumber(-y + tick) + "l" + svgNumber(2 * tick) + " " + svgNumber(-2 * tick) +
+        "M" + svgNumber(left - tick) + " " + svgNumber(-y - dd + tick) + "l" + svgNumber(2 * tick) + " " + svgNumber(-2 * tick) + '"/>';
+      ann += '<text role="button" tabindex="0" data-dimension-jump="' + attr(dkey) + '" aria-label="Edit depth" text-anchor="middle" font-size="' +
+        svgNumber(fs) + '" transform="translate(' + svgNumber(left - fs * 0.45) + " " + svgNumber(-y - dd / 2) + ') rotate(-90)">' +
+        html(fmtLen(dd)) + "</text>";
+    }
+    bounds[0] = Math.min(bounds[0], left - fs * 1.6); bounds[3] = Math.max(bounds[3], bottom + fs * 1.7);
+    bounds[1] = Math.min(bounds[1], -y-dd-tick) - extent * 0.03; bounds[2] = Math.max(bounds[2], x+dw+tick) + extent * 0.03;
+    return '<svg class="plan" viewBox="' + attr([svgNumber(bounds[0]), svgNumber(bounds[1]), svgNumber(bounds[2] - bounds[0]), svgNumber(bounds[3] - bounds[1])].join(" ")) +
+      '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dimensioned block preview">' +
+      penPaths(geometry.paths) + (guide ? '<path class="guide" d="' + attr(guide) + '"/>' : "") + ann + "</svg>";
+  }
+
+  // -------------------------------------------------------------- state --
+  function sheetBlock() {
+    if (editingSelection || usingPersonalPreset) { return dimensionBlock; }
+    return selectedId === null ? null : blockById(selectedId);
+  }
+  function draftKey(block) {
+    if (!block) { return ""; }
+    if (editingSelection) { return "selection:" + block.id; }
+    if (usingPersonalPreset) { return "preset:" + block.id; }
+    return String(block.id);
+  }
+  function draftFor(key) {
+    if (!drafts[key]) { drafts[key] = { fields: {}, options: {} }; }
+    return drafts[key];
+  }
+  function isEdited(key) {
+    var d = drafts[key], k;
+    if (!d) { return false; }
+    for (k in d.fields) { if (own(d.fields, k)) { return true; } }
+    for (k in d.options) { if (own(d.options, k)) { return true; } }
+    return false;
+  }
+  function modeOf(block) {
+    if (!block) { return "none"; }
+    if (block.dimensions) { return "dimensions"; }
+    return block.custom ? "custom" : "fixed";
+  }
+  function shownBlock(block) {
+    var key = draftKey(block), custom;
+    if (!block) { return null; }
+    if (modeOf(block) === "custom") {
+      custom = customPreviews[block.id];
+      return custom && Math.abs(custom.width - customWidthOf(block)) <= 0.001 &&
+        custom.config === JSON.stringify(optionConfig(block)) ? custom.block : block;
+    }
+    return previews[key] || block;
+  }
+  function stateOf(key) { return draftStates[key] || { state: "ready", message: "" }; }
+  function optionFieldsOf(block) { return array(block && block.optionFields); }
+  function optionValue(block, field) {
+    var d = drafts[draftKey(block)], unit = displayUnit(), config = (block && block.configuration) || {}, value;
+    if (d && own(d.options, field.key)) { return d.options[field.key]; }
+    value = config[field.key];
+    if (field.type === "length") { return fieldText(value); }
+    return value === undefined || value === null ? "" : String(value);
+  }
+  // True scale: a block that is scaled rather than regenerated, with a width
+  // and a depth, keeps its proportions while the lock is on.
+  function canLockProportions(block) {
+    var dims = block && block.dimensions;
+    return !!dims && block.resizeMode === "scaled" && own(dims, "width") && own(dims, "depth") && modeOf(block) === "dimensions";
+  }
+  function keepsProportions(block) { return canLockProportions(block) && placementValue("proportional", true) === true; }
+  function requestFor(block) {
+    var d = drafts[draftKey(block)] || { fields: {}, options: {} }, dims = block.dimensions || {}, values = {}, configuration = {}, fields, key, i;
+    if (modeOf(block) === "custom") {
+      return { id: block.id, customWidth: customWidthOf(block), configuration: optionConfig(block), sequence: dimensionSequence };
+    }
+    for (key in dims) {
+      if (own(dims, key)) { values[key] = own(d.fields, key) ? d.fields[key] : fieldText(dims[key]); }
+    }
+    fields = optionFieldsOf(block);
+    for (i = 0; i < fields.length; i++) { configuration[fields[i].key] = optionValue(block, fields[i]); }
+    return { id: block.id, dimensions: values, selected: editingSelection, personal: usingPersonalPreset,
+      sequence: dimensionSequence, configuration: configuration,
+      proportional: keepsProportions(block) && !!drivers[draftKey(block)], driver: drivers[draftKey(block)] || "" };
+  }
+  function defaultCustomWidth(block) {
+    var spec = customSpec(block) || {};
+    return positiveFinite(spec.last, positiveFinite(spec["default"], positiveFinite(block && block.w, 1)));
+  }
+  function customWidthOf(block) { return own(customWidths, block.id) ? customWidths[block.id] : defaultCustomWidth(block); }
+  function customBounds(block) {
+    var spec = customSpec(block) || {}, current = defaultCustomWidth(block);
+    var min = positiveFinite(spec.min, Math.max(1, current * 0.25)), max = positiveFinite(spec.max, Math.max(min, current * 4));
+    return { min: min, max: Math.max(min, max) };
+  }
+  // "busy" covers a place or update Ruby has not answered yet: neither is
+  // idempotent, so a second click must not send it again.
+  function actionsBlocked(block) {
+    var state = stateOf(draftKey(block)).state;
+    return state === "pending" || state === "error" || state === "busy";
+  }
+  function releaseBusy() {
+    var key;
+    for (key in draftStates) {
+      if (own(draftStates, key) && draftStates[key].state === "busy") { draftStates[key] = { state: "ready", message: "" }; }
+    }
+  }
+
+  // --------------------------------------------------------- rendering --
+  function renderSearch() {
+    var input = byId("search"), searching = !!normalize(query);
+    if (input.value !== query) { input.value = query; }
+    byId("clearSearch").hidden = !searching;
+    byId("slashHint").hidden = searching;
+    input.setAttribute("placeholder", "Search " + visibleCount() + " blocks");
+  }
+  // Size cards folded into one card (Door, Window, Bed) are listed only
+  // through that card; favourites and recents still show them.
+  function listed(block) {
+    return !block.variantOf || (!normalize(query) && (activeView === "favorites" || activeView === "recent"));
+  }
+  function visibleCount() {
+    var blocks = catalogBlocks(), count = 0, i;
+    for (i = 0; i < blocks.length; i++) { if (blocks[i] && sourceMatches(blocks[i]) && !blocks[i].variantOf) { count += 1; } }
+    return count;
+  }
+  function renderChips() {
+    var blocks = catalogBlocks(), counts = {}, total = 0, favorites = 0, recents = 0, categories = array(data.categories);
+    var out = "", i, block, searching = !!normalize(query), chip = searching ? "" : (activeView !== "all" ? activeView : activeCat);
+    for (i = 0; i < blocks.length; i++) {
+      block = blocks[i];
+      if (!block || !sourceMatches(block)) { continue; }
+      if (isFavorite(block.id)) { favorites += block.variantOf ? 1 : 0; }
+      if (idIn(array(data.recents), block.id)) { recents += block.variantOf ? 1 : 0; }
+      if (block.variantOf) { continue; }
+      total += 1;
+      counts[block.cat] = (counts[block.cat] || 0) + 1;
+      if (isFavorite(block.id)) { favorites += 1; }
+      if (idIn(array(data.recents), block.id)) { recents += 1; }
+    }
+    function item(id, label, count, kind, prefix) {
+      var on = chip === id;
+      return '<button type="button" class="chip' + (on ? " on" : "") + '" data-chip="' + attr(token(id)) + '" data-chip-kind="' + kind +
+        '" aria-pressed="' + (on ? "true" : "false") + '">' + (prefix || "") + html(label) + "<small>" + html(count) + "</small></button>";
+    }
+    out += item("all", "All", total, "view") +
+      item("favorites", "Favorites", favorites, "view", '<span class="star-mark" aria-hidden="true">★</span>') +
+      item("recent", "Recent", recents, "view");
+    out += '<label class="room-filter"><span>Room</span><select id="roomFilter" aria-label="Filter by room" aria-controls="grid"><option value="all">All rooms</option>';
+    for (i = 0; i < categories.length; i++) {
+      if (categories[i] && String(categories[i].id) !== "all") {
+        out += '<option value="' + attr(categories[i].id) + '"' + (!searching && activeView === "all" && activeCat === String(categories[i].id) ? ' selected' : '') + '>' +
+          html(categories[i].name) + ' (' + html(counts[categories[i].id] || 0) + ')</option>';
+      }
+    }
+    byId("chips").innerHTML = out + '</select></label>';
+  }
+  function sortSetsFirst(list) {
+    var sets = [], others = [], i;
+    for (i = 0; i < list.length; i++) { (list[i].preset === true ? sets : others).push(list[i]); }
+    return sets.concat(others);
+  }
+  function groups() {
+    var blocks = catalogBlocks(), result = [], found = [], categories = array(data.categories), byCat = {}, known = {}, other = [], i, block, searching = !!normalize(query);
+    for (i = 0; i < blocks.length; i++) {
+      block = blocks[i];
+      if (block && sourceMatches(block) && listed(block) && searchMatches(block)) { found.push(block); }
+    }
+    if (searching) {
+      return found.length ? [{ title: found.length + (found.length === 1 ? " result" : " results"), blocks: sortSetsFirst(found) }] : [];
+    }
+    if (activeView === "favorites" || activeView === "recent") {
+      blocks = [];
+      for (i = 0; i < found.length; i++) {
+        if (activeView === "favorites" ? isFavorite(found[i].id) : idIn(array(data.recents), found[i].id)) { blocks.push(found[i]); }
+      }
+      if (activeView === "recent") {
+        blocks.sort(function (a, b) { return idIndex(array(data.recents), a.id) - idIndex(array(data.recents), b.id); });
+      }
+      return blocks.length ? [{ title: activeView === "recent" ? "Recently placed" : "Favorites", blocks: blocks }] : [];
+    }
+    for (i = 0; i < categories.length; i++) { if (categories[i]) { known[categories[i].id] = true; byCat[categories[i].id] = []; } }
+    for (i = 0; i < found.length; i++) {
+      if (known[found[i].cat]) { byCat[found[i].cat].push(found[i]); } else { other.push(found[i]); }
+    }
+    for (i = 0; i < categories.length; i++) {
+      if (!categories[i] || (activeCat !== "all" && String(categories[i].id) !== activeCat)) { continue; }
+      if (byCat[categories[i].id].length) { result.push({ title: categories[i].name, blocks: sortSetsFirst(byCat[categories[i].id]) }); }
+    }
+    if (activeCat === "all" && other.length) { result.push({ title: "Other", blocks: other }); }
+    return result;
+  }
+  function tileHTML(block) {
+    var id = attr(token(block.id)), favorite = isFavorite(block.id), selected = String(selectedId) === String(block.id);
+    var placing = String(activePlacementId()) === String(block.id), shown = shownBlock(block), pieces = setPieces(block);
+    var name = String(block.name || "Untitled block"), title = name, setNote = "";
+    // Only simplify known catalog names; imported and user names stay intact.
+    if (block.source === "built_in") {
+      title = title.replace(/\s+\d+(?:\.\d+)?\s*[x×]\s*\d+(?:\.\d+)?\b/g, "").replace(/^Living Room Set\s*[—-]\s*/, "");
+      if (/\s*\+ Nightstands$/.test(title)) {
+        title = title.replace(/\s*\+ Nightstands$/, "");
+        setNote = "Includes nightstands";
+      }
+      title = title.replace(/\s+-\s+Interior$/, "");
+    }
+    return '<div class="tile' + (selected ? " sel" : "") + (placing ? " placing" : "") + (block.custom ? " custom" : "") +
+      '" role="listitem" tabindex="0" data-id="' + id + '" aria-label="' + attr(name) + '" aria-selected="' + (selected ? "true" : "false") + '">' +
+      '<div class="art">' + svgFor(shown) + "</div>" +
+      '<div class="name" title="' + attr(name) + '">' + html(title) + "</div>" +
+      '<div class="meta"><span class="num">' + html(sizeText(shown, block)) + "</span>" +
+      (block.preset === true && pieces > 0 ? '<span class="badge">Set · ' + html(pieces) + "</span>" : "") +
+      (setNote ? '<span class="set-note">' + html(setNote) + '</span>' : '') + "</div>" +
+      '<button type="button" class="favorite-button' + (favorite ? " on" : "") + '" data-id="' + id + '" aria-pressed="' +
+      (favorite ? "true" : "false") + '" aria-label="' + attr((favorite ? "Remove " : "Add ") + name + (favorite ? " from favorites" : " to favorites")) +
+      '" data-tooltip="' + (favorite ? "Remove from favorites" : "Add to favorites") + '">' + (favorite ? "&#9733;" : "&#9734;") + "</button></div>";
+  }
+  function focusedTileId() {
+    var active = document.activeElement;
+    return active && hasClass(active, "tile") ? untoken(active.getAttribute("data-id")) : null;
+  }
+  function focusTile(id) {
+    var grid = byId("grid"), tiles, i;
+    tiles = grid.querySelectorAll ? grid.querySelectorAll(".tile") : [];
+    for (i = 0; i < tiles.length; i++) {
+      if (untoken(tiles[i].getAttribute("data-id")) === String(id)) {
+        if (tiles[i].focus) { tiles[i].focus(); }
+        if (tiles[i].scrollIntoView && tiles[i].getBoundingClientRect) {
+          var box = tiles[i].getBoundingClientRect(), view = byId("catalog").getBoundingClientRect();
+          if (box.top < view.top + 30 || box.bottom > view.bottom) { tiles[i].scrollIntoView(false); }
+        }
+        return;
+      }
+    }
+  }
+  // Selection and edits touch one or two tiles; rebuilding 180 drawings on
+  // every click would make the list lag on older hosts. Both paths also edit
+  // the grid behind the cached markup, so the cache has to be dropped here.
+  function updateTileStates() {
+    var grid = byId("grid"), tiles = grid.querySelectorAll ? grid.querySelectorAll(".tile") : null, i, id, cls;
+    if (!tiles) { renderGrid(true); return; }
+    lastGridMarkup = null;
+    for (i = 0; i < tiles.length; i++) {
+      id = untoken(tiles[i].getAttribute("data-id"));
+      cls = "tile" + (String(selectedId) === id ? " sel" : "") + (String(activePlacementId()) === id ? " placing" : "") +
+        (hasClass(tiles[i], "custom") ? " custom" : "");
+      if (tiles[i].className !== cls) { tiles[i].className = cls; }
+      tiles[i].setAttribute("aria-selected", String(selectedId) === id ? "true" : "false");
+    }
+  }
+  function refreshTile(block) {
+    var grid = byId("grid"), tiles = grid.querySelectorAll ? grid.querySelectorAll(".tile") : null, i, focused;
+    if (!tiles || !block) { renderGrid(true); return; }
+    for (i = 0; i < tiles.length; i++) {
+      if (untoken(tiles[i].getAttribute("data-id")) === String(block.id)) {
+        focused = document.activeElement === tiles[i];
+        tiles[i].outerHTML = tileHTML(block);
+        lastGridMarkup = null;
+        if (focused) { focusTile(block.id); }
+        return;
+      }
+    }
+  }
+
+  // Ruby can push a repaint while the pointer is down. Rebuilding the card
+  // list between mousedown and mouseup detaches the tile under the cursor, so
+  // the click never fires and the card looks dead. Repaints therefore wait for
+  // the gesture to end, and always run after the click that closes it.
+  var pointerBusy = false, pointerDeadline = null, pendingRenders = [], lastGridMarkup = null;
+  function flushRenders() {
+    var queue = pendingRenders, i;
+    pendingRenders = [];
+    for (i = 0; i < queue.length; i++) { queue[i](); }
+  }
+  function endGesture() {
+    if (!pointerBusy) { return; }
+    pointerBusy = false;
+    if (pointerDeadline) { clearTimeout(pointerDeadline); pointerDeadline = null; }
+    // Queued behind the click that closes the gesture, never ahead of it.
+    if (pendingRenders.length) { window.setTimeout(flushRenders, 0); }
+  }
+  function afterGesture(render) {
+    if (!pointerBusy) { render(); return; }
+    pendingRenders.push(render);
+    if (!pointerDeadline) { pointerDeadline = setTimeout(endGesture, 800); }
+  }
+  document.addEventListener("mousedown", function () {
+    pointerBusy = true;
+    if (pointerDeadline) { clearTimeout(pointerDeadline); pointerDeadline = null; }
+    // A mouseup that never arrives must not freeze every later repaint.
+    pointerDeadline = setTimeout(endGesture, 800);
+  }, true);
+  document.addEventListener("mouseup", endGesture, true);
+
+  function renderGrid(preserveScroll) {
+    afterGesture(function () { paintGrid(preserveScroll); });
+  }
+  function paintGrid(preserveScroll) {
+    var catalog = byId("catalog"), scrollTop = preserveScroll ? (catalog.scrollTop || 0) : 0, focused = focusedTileId();
+    var list = groups(), out = "", i, j;
+    for (i = 0; i < list.length; i++) {
+      out += '<div class="group-head">' + html(list[i].title) + "<small>" + html(list[i].blocks.length) + '</small></div><div class="tiles">';
+      for (j = 0; j < list[i].blocks.length; j++) { out += tileHTML(list[i].blocks[j]); }
+      out += "</div>";
+    }
+    catalog.className = "library" + (density === "compact" ? " compact" : "");
+    // Writing identical markup still throws away the nodes a click is
+    // travelling through, so only touch the list when it really changed.
+    if (lastGridMarkup !== out) {
+      byId("grid").innerHTML = out;
+      lastGridMarkup = out;
+    }
+    byId("empty").hidden = list.length > 0;
+    byId("emptyTitle").textContent = normalize(query) ? "No blocks match “" + query + "”" :
+      (activeView === "favorites" ? "No favorites yet" : (activeView === "recent" ? "Nothing placed yet" : "No blocks in this library"));
+    catalog.scrollTop = scrollTop;
+    if (focused !== null) { focusTile(focused); }
+  }
+  function renderBanner() {
+    var el = byId("selectionBanner"), s = modelSelection || {}, text;
+    if (s.faces && !sheetOpen) {
+      el.hidden = false;
+      el.innerHTML = '<span class="banner-text">Draft on ' + Number(s.faces) + ' selected face(s)</span><select id="faceMode" aria-label="Face drawing style"><option value="single">Wall outline</option><option value="double">Cavity wall</option><option value="boards">Boards</option><option value="tiles">Tiles</option><option value="hatch">Hatch</option><option value="window">Fit opening</option></select><button id="applyFace">Apply</button>';
+      byId("applyFace").onclick = function () {
+        var mode = byId("faceMode").value, card = sheetBlock(), request = {mode:mode};
+        if (mode === "window") { request.window_id = card && (card.faceWindow || card.faceDoor) ? card.id : "window_slider"; }
+        callBridge("face_draft", [JSON.stringify(request)]);
+      };
+      return;
+    }
+    if (!(s.editable || s.replaceable) || !s.count || sheetOpen) { el.hidden = true; return; }
+    if (!s.name) { text = html(s.count) + " components"; }
+    else if (s.count > 1) { text = html(s.count) + " × <b>" + html(s.name) + "</b>"; }
+    else { text = "<b>" + html(s.name) + "</b>" + (s.editable ? ' · <span class="num">' + html(fmtDimensions(s.w, s.d)) + "</span>" : ""); }
+    el.innerHTML = icons.cube + '<span class="banner-text">In model: ' + text + "</span>" +
+      (s.replaceable ? '<button type="button" class="ghost" id="replaceSelection">Replace</button>' : "") +
+      (s.editable && s.locked ? '<span class="banner-text" style="flex:none;margin-left:8px">Locked</span>' : "") +
+      (s.editable && !s.locked ? '<button type="button" id="editSelection" data-tooltip="Edit the selected component' + (s.count > 1 ? "s" : "") + '">Edit</button>' : "");
+    el.hidden = false;
+    syncReplace();
+  }
+  // Replace swaps the model selection for the block picked in the library,
+  // so the button follows the library selection as well as the model's.
+  function replaceSource() {
+    var block = sheetBlock();
+    return block && !editingSelection && !actionsBlocked(block) ? block : null;
+  }
+  function syncReplace() {
+    var button = byId("replaceSelection"), block;
+    if (!button) { return; }
+    block = replaceSource();
+    button.disabled = !block;
+    button.setAttribute("data-tooltip", block ? "Replace with " + (block.name || "this block") : "Pick a block below to replace the selection with");
+  }
+  function replaceBlock(block) {
+    var mode, key, payload;
+    if (!block || block !== replaceSource()) { return; }
+    mode = modeOf(block); key = draftKey(block);
+    if (mode === "dimensions" && (block.custom || isEdited(key) || usingPersonalPreset)) {
+      sendDimensions("replace", block);
+    } else {
+      payload = { id: block.id };
+      if (mode === "custom") {
+        payload.width = customWidthOf(block);
+        if (isEdited(key)) { payload.configuration = optionConfig(block); }
+      }
+      // Not idempotent: a double click before the reply would swap twice.
+      draftStates[key] = { state: "busy", message: "" };
+      callBridge("replace", [JSON.stringify(payload)]);
+    }
+    renderDock();
+  }
+
+  // A finished placement keeps its last payload; only a running tool's state
+  // may override the saved preferences.
+  function placementValue(name, fallback) {
+    var placement = placementIsActive() ? data.placement : {};
+    if (placement[name] !== undefined) { return placement[name]; }
+    if (name === "angle" && placement.rotation !== undefined) { return placement.rotation; }
+    if (name === "flip" && placement.flipped !== undefined) { return placement.flipped; }
+    if (data && data.preferences && data.preferences[name] !== undefined) { return data.preferences[name]; }
+    return fallback;
+  }
+  function placementIsActive() {
+    var placement = (data && data.placement) || {};
+    return placement.active === true || (!!placement.id && placement.active !== false);
+  }
+  function activePlacementId() {
+    var placement = (data && data.placement) || {};
+    return placementIsActive() ? placement.id : null;
+  }
+  // Shift+arrows point the block's front; these chips mirror them.
+  function facingChips(current) {
+    var dirs = [["left", "&larr;"], ["up", "&uarr;"], ["down", "&darr;"], ["right", "&rarr;"]], out = '<span class="facing" role="group" aria-label="Facing">', i;
+    for (i = 0; i < dirs.length; i++) {
+      out += '<button type="button" class="key-chip placement-button' + (current === dirs[i][0] ? " on" : "") +
+        '" data-placement-action="face" data-value="' + dirs[i][0] + '" aria-label="Face ' + dirs[i][0] +
+        '" data-tooltip="Front faces ' + dirs[i][0] + ' (Shift+arrow key)"><kbd>' + dirs[i][1] + "</kbd></button>";
+    }
+    return out + "</span>";
+  }
+  function anchorLabel(anchor) {
+    var key = String(anchor || "center");
+    var names = { back: "Back center", corner: "Back-left corner", center: "Center", hinge: "Hinge", insertion: "Saved point",
+      front: "Front midpoint", left: "Left midpoint", right: "Right midpoint" };
+    return names[key] || key.replace(/_/g, " ").replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); });
+  }
+  function renderDock() { afterGesture(paintDock); }
+  function paintDock() {
+    var dock = byId("dock"), block, shown, key, state, placement, anchors, anchor, next, i, name, out;
+    syncReplace();
+    if (placementIsActive() && (data.placement || {}).mode === "draw") {
+      renderDrawDock(dock, data.placement);
+      return;
+    }
+    if (placementIsActive()) {
+      placement = data.placement || {};
+      anchors = array(placement.anchors).length ? placement.anchors : ["center"];
+      anchor = String(placementValue("anchor", "center"));
+      next = anchors[(idIndex(anchors, anchor) + 1) % anchors.length];
+      name = placement.name || (blockById(placement.id) || {}).name || "block";
+      out = '<div class="dock-row"><span class="pulse" aria-hidden="true"></span><div class="placing-text"><b>Placing ' + html(name) + "</b><span>" +
+        html("Click in the model · " + anchorLabel(anchor) + " · " + finite(placementValue("angle", 0), 0) + "°" +
+          (placementValue("flip", false) === true ? " · flipped" : "") +
+          (placement.directionLocked ? " · direction locked" : (placement.aligned ? " · aligned" : ""))) +
+        '</span></div><button type="button" class="btn placement-button" data-placement-action="done" data-tooltip="Finish placing (Esc)">Done</button></div>' +
+        '<div class="key-row">' +
+        '<button type="button" class="key-chip placement-button" data-placement-action="anchor" data-value="' + attr(token(next)) + '" data-tooltip="Next insertion point"><kbd>Tab</kbd>' + html(anchorLabel(anchor)) + "</button>" +
+        facingChips(placement.facing) +
+        '<button type="button" class="key-chip placement-button" data-placement-action="rotate" data-value="90" aria-label="Rotate counter-clockwise 90 degrees" data-tooltip="Rotate counter-clockwise">&#8634; 90°</button>' +
+        '<button type="button" class="key-chip placement-button" data-placement-action="rotate" data-value="-90" aria-label="Rotate clockwise 90 degrees" data-tooltip="Rotate clockwise">&#8635; 90°</button>' +
+        '<button type="button" class="key-chip placement-button' + (placementValue("flip", false) === true ? " on" : "") + '" data-placement-action="flip" data-tooltip="Flip (F)"><kbd>F</kbd>Flip</button>' +
+        '<button type="button" class="key-chip placement-button' + (placementValue("repeat", false) === true ? " on" : "") + '" data-placement-action="repeat" data-tooltip="Repeat placement (R)"><kbd>R</kbd>Repeat</button>' +
+        '<button type="button" class="key-chip placement-button' + (placementValue("smartAlign", true) === true ? " on" : "") + '" data-placement-action="smartAlign" data-tooltip="Align to the edge under the cursor">Align</button>' +
+        '<span class="key-note">Arrow keys nudge the ghost; Shift+arrows point the front; <kbd>A</kbd> locks to the wall edge under the cursor.</span></div>';
+      dock.className = "dock placing";
+      dock.innerHTML = out;
+      return;
+    }
+    dock.className = "dock";
+    block = sheetBlock();
+    if (!block) {
+      dock.innerHTML = '<div class="dock-hint">' + icons.cursor + "<span>Select a block to place it. Double-click places straight away.</span></div>";
+      return;
+    }
+    key = draftKey(block); shown = shownBlock(block); state = stateOf(key);
+    dock.innerHTML = '<div class="dock-row"><div class="dock-thumb">' + svgFor(shown) + "</div>" +
+      '<button type="button" class="dock-info" id="dockInfo" data-tooltip="Adjust sizes and options"><div class="dock-name">' + html(block.name || "Untitled block") +
+      '</div><div class="dock-size num' + (state.state === "error" ? " error" : "") + '">' +
+      html(state.state === "error" ? "Size needs attention" : (state.state === "pending" ? "Updating…" : sizeText(shown, block))) + "</div></button>" +
+      '<button type="button" class="btn" id="dockAdjust">' + icons.sliders + "Adjust</button>" +
+      (block.drawable === true ? '<button type="button" class="btn icon-btn" id="dockDraw" aria-label="Draw in the model" data-tooltip="Draw: click two points in the model"' + (actionsBlocked(block) ? " disabled" : "") + ">" + icons.draw + "</button>" : "") +
+      '<button type="button" class="btn primary" id="dockPlace"' + (actionsBlocked(block) ? " disabled" : "") + ">Place</button></div>";
+  }
+
+  // The draw tool's own bar: what to click next, the measured length, and
+  // chips mirroring the arrow keys. Openings fill a gap between jambs; runs
+  // (closets, casework, kitchens) and walls are laid along the line.
+  function renderDrawDock(dock, placement) {
+    var stage = String(placement.stage || "first"), width = placement.width, unit = displayUnit(), text, out, chips;
+    var kind = String(placement.drawKind || "opening"), opening = kind === "opening", len = width ? fmtLen(width) + " " + unit.label : "";
+    if (kind === "wall") { renderWallDock(dock, placement, len); return; }
+    if (stage === "first") { text = opening ? "Click the first jamb of the opening" : "Click the start point"; }
+    else if (stage === "second") { text = placement.error ? String(placement.error) : (opening ? "Click the second jamb" : "Click the end point") + (len ? " · " + len : ""); }
+    else { text = len + (placement.frameDepth ? " · wall " + fmtLen(placement.frameDepth) + " " + unit.label : "") + " · click or Enter to place"; }
+    if (opening) {
+      chips = '<button type="button" class="key-chip placement-button' + (placement.hingeRight === true ? " on" : "") + '" data-placement-action="hinge" data-tooltip="Swap the hinge side (Left/Right)"><kbd>&larr;&rarr;</kbd>Hinge</button>' +
+        '<button type="button" class="key-chip placement-button' + (placement.swingNear === true ? " on" : "") + '" data-placement-action="swing" data-tooltip="Swap the swing side (Up/Down)"><kbd>&uarr;&darr;</kbd>Swing</button>' +
+        '<button type="button" class="key-chip placement-button' + (placement.bandFlipped === true ? " on" : "") + '" data-placement-action="side" data-tooltip="Move the frame across the line (Shift+Up/Down)"><kbd>&#8679;&uarr;&darr;</kbd>Wall side</button>';
+    } else {
+      chips = '<button type="button" class="key-chip placement-button' + (placement.hingeRight === true ? " on" : "") + '" data-placement-action="hinge" data-tooltip="Mirror end to end (Left/Right)"><kbd>&larr;&rarr;</kbd>Mirror</button>' +
+        '<button type="button" class="key-chip placement-button' + (placement.bandFlipped === true ? " on" : "") + '" data-placement-action="side" data-tooltip="Move to the other side of the line (Up/Down)"><kbd>&uarr;&darr;</kbd>Side</button>';
+    }
+    out = '<div class="dock-row"><span class="pulse" aria-hidden="true"></span><div class="placing-text"><b>Drawing ' + html(placement.name || "block") + "</b><span" +
+      (placement.error && stage !== "first" ? ' class="error"' : "") + ">" + html(text) + "</span></div>" +
+      '<button type="button" class="btn placement-button" data-placement-action="done" data-tooltip="Stop drawing (Esc)">Done</button></div>' +
+      '<div class="key-row">' + chips +
+      '<button type="button" class="key-chip placement-button' + (placement.repeat === true ? " on" : "") + '" data-placement-action="repeat" data-tooltip="Keep drawing">Repeat</button>' +
+      '<span class="key-note">' + (opening ? "Snap to the jamb corners; a jamb line across the wall sets the frame depth. Type a width to fix the second jamb." :
+        (kind === "scaled" ? "The whole symbol is scaled evenly to the drawn length, with its back along the line. Snap to the wall corners; type a length to fix the end." :
+          "Snap to the wall corners; the back of a closet or the face of a wall runs along the line. Type a length to fix the end.")) + "</span></div>";
+    dock.className = "dock placing";
+    dock.innerHTML = out;
+  }
+
+  // Walls are drawn corner by corner, so their bar counts corners and offers
+  // the keys that finish, undo and flip a run.
+  function renderWallDock(dock, placement, len) {
+    var corners = finite(placement.corners, 0), text;
+    if (String(placement.stage || "first") === "first") { text = "Click the first corner"; }
+    else if (placement.error) { text = String(placement.error); }
+    else { text = corners + (corners === 1 ? " corner" : " corners") + (len ? " · " + len : "") + " · " + fmtLen(finite(placement.thickness, 0)) + " " + displayUnit().label + " thick"; }
+    dock.className = "dock placing";
+    dock.innerHTML = '<div class="dock-row"><span class="pulse" aria-hidden="true"></span><div class="placing-text"><b>Drawing ' + html(placement.name || "wall") + "</b><span" +
+      (placement.error ? ' class="error"' : "") + ">" + html(text) + "</span></div>" +
+      '<button type="button" class="btn placement-button" data-placement-action="done" data-tooltip="Stop drawing (Esc)">Done</button></div>' +
+      '<div class="key-row">' +
+      '<button type="button" class="key-chip placement-button" data-placement-action="finish" data-tooltip="Place the wall drawn so far (Enter or double-click)"><kbd>Enter</kbd>Finish</button>' +
+      '<button type="button" class="key-chip placement-button" data-placement-action="undo" data-tooltip="Remove the last corner (Backspace)"><kbd>&#9003;</kbd>Undo corner</button>' +
+      '<button type="button" class="key-chip placement-button' + (placement.bandFlipped === true ? " on" : "") + '" data-placement-action="side" data-tooltip="Put the thickness on the other side of the line (Up/Down)"><kbd>&uarr;&darr;</kbd>Side</button>' +
+      thicknessChips(finite(placement.thickness, 0), placement.thicknessChoices || []) +
+      '<button type="button" class="key-chip placement-button' + (placement.repeat === true ? " on" : "") + '" data-placement-action="repeat" data-tooltip="Keep drawing walls">Repeat</button>' +
+      '<span class="key-note">Draw, stop, turn and draw on: each side becomes its own wall, joined at the corners. Click the start point to close a box; T changes the thickness.</span></div>';
+  }
+  function thicknessChips(current, values) {
+    var out = "", i;
+    for (i = 0; i < values.length; i++) {
+      out += '<button type="button" class="key-chip placement-button' + (current === values[i] ? " on" : "") + '" data-placement-action="thickness" data-value="' + values[i] +
+        '" data-tooltip="' + values[i] + ' mm thick (T cycles)">' + html(fmtLen(values[i]) + " " + displayUnit().label) + "</button>";
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------- sheet --
+  function renderSheet() {
+    var sheet = byId("sheet"), block = sheetBlock(), mode, shown, key;
+    sheet.className = "sheet" + (sheetOpen && block ? " open" : "");
+    sheet.setAttribute("aria-hidden", sheetOpen && block ? "false" : "true");
+    if (!block) { return; }
+    mode = modeOf(block); key = draftKey(block); shown = shownBlock(block);
+    byId("sheetName").textContent = block.name || "Untitled block";
+    byId("editNote").hidden = !(editingSelection || usingPersonalPreset);
+    byId("editNote").innerHTML = editingSelection ? icons.cube + "<span>Editing " + html(block.selectionCount > 1 ? block.selectionCount + " selected components" : "the selected component") +
+      ". Other copies stay unchanged; one Undo reverts it.</span>" : icons.cube + "<span>Personal preset. Place it as saved, or adjust it first.</span>";
+    renderPreview(block);
+    renderSizes(block);
+    renderFields(block);
+    renderOptions(block);
+    renderAnchorPicker(block);
+    renderSwitches();
+    byId("placeCopy").hidden = !editingSelection;
+    byId("updateDimensions").hidden = !editingSelection;
+    byId("placeDimensions").hidden = editingSelection;
+    renderFooter(block);
+    byId("resetDimensions").hidden = mode === "fixed";
+    byId("dimensionEditor").hidden = mode === "fixed";
+  }
+  function renderPreview(block) {
+    var shown = shownBlock(block), state = stateOf(draftKey(block)).state, meta = [], room = categoryName(block.cat);
+    if (modeOf(block) === "dimensions" && shown.name) { byId("sheetName").textContent = shown.name; }
+    if (room) { meta.push(room); }
+    if (block.preset === true && setPieces(shown) > 1) { meta.push("set of " + setPieces(shown)); }
+    if (isMyBlock(block)) { meta.push("My Blocks"); }
+    byId("sheetMeta").textContent = meta.join(" · ");
+    byId("detailPreview").innerHTML = dimensionSvgFor(shown, modeOf(block) === "custom");
+    byId("detailPreview").className = "preview" + (state === "pending" ? " pending" : "");
+    renderLiveDimensions(shown);
+  }
+  function renderLiveDimensions(block) {
+    var dims = block.dimensions || {}, unit = displayUnit().label, parts = array(block.componentDimensions), text, i;
+    text = "<b>Overall " + html(fmtSize(block)) + "</b>";
+    if (dims.bed_width) {
+      text += "<span>Bed " + html(fmtLen(dims.bed_width)) + " × " + html(fmtLen(dims.bed_length)) + " " + html(unit) +
+        (finite(block.nightstand_count, 2) > 0 ? " · " + (finite(block.nightstand_count, 2) === 1 ? "nightstand " : "each nightstand ") +
+          html(fmtLen(dims.nightstand_width)) + " × " + html(fmtLen(dims.nightstand_depth)) + " " + html(unit) : "") + "</span>";
+    }
+    for (i = 0; i < parts.length; i++) {
+      text += "<span>" + html(parts[i].label) + " · " + html(fmtLen(parts[i].width)) + " × " + html(fmtLen(parts[i].depth)) + " " + html(unit) + "</span>";
+    }
+    if (block.configuration && block.configuration.clearance && block.configuration.clearance !== "off") {
+      text += "<span>Blue dashed guide · planning aid, not placed</span>";
+    }
+    byId("liveDimensions").innerHTML = text;
+  }
+  function sizeMatches(block, size) {
+    var shown = shownBlock(block), dims, key, options, config;
+    if (modeOf(block) === "custom") {
+      return Math.abs(finite(size.dimensions && size.dimensions.width, -1) - customWidthOf(block)) <= 0.5;
+    }
+    dims = shown.dimensions || {};
+    for (key in size.dimensions) {
+      if (own(size.dimensions, key) && Math.abs(finite(dims[key], -1) - finite(size.dimensions[key], -2)) > 0.5) { return false; }
+    }
+    options = size.options || {}; config = shown.configuration || {};
+    for (key in options) {
+      if (own(options, key) && String(config[key]) !== String(options[key])) { return false; }
+    }
+    return true;
+  }
+  function renderSizes(block) {
+    var sizes = array(block.standardSizes), out = "", matched = false, i, s, dims, key, text;
+    byId("sizesSection").hidden = !sizes.length;
+    if (!sizes.length) { return; }
+    for (i = 0; i < sizes.length; i++) {
+      s = sizes[i]; dims = s.dimensions || {}; text = [];
+      for (key in dims) { if (own(dims, key)) { text.push(fmtLen(dims[key])); } }
+      if (sizeMatches(block, s)) { matched = true; }
+      out += '<button type="button" class="size-chip' + (sizeMatches(block, s) ? " on" : "") + '" data-size="' + i + '"><b>' +
+        html(s.label) + "</b>" + (text.join(" × ") === String(s.label) ? "<span>" + html(displayUnit().label) + "</span>" : "<span>" + html(text.join(" × ")) + "</span>") + "</button>";
+    }
+    byId("sizes").innerHTML = out;
+    byId("sizesState").textContent = matched ? "" : " · custom";
+    byId("sizesTitle").textContent = block.family === true ? "Type" : "Standard sizes";
+  }
+  function fieldLabel(block, key) {
+    if ((block.dimensionContext === "table" || block.dimensionContext === "desks") && (key === "width" || key === "depth")) {
+      return (block.dimensionContext === "table" ? "Table " : "Each desk ") + key;
+    }
+    if (block.dimensionContext === "wall" && (key === "width" || key === "depth")) {
+      return key === "width" ? "Wall length" : "Wall thickness";
+    }
+    return dimensionLabels[key] || key;
+  }
+  function renderFields(block) {
+    var mode = modeOf(block), d = drafts[draftKey(block)] || { fields: {} }, dims = block.dimensions || {}, unit = displayUnit().label;
+    var state = stateOf(draftKey(block)), out = "", keys = [], key, i, value, full;
+    if (mode === "custom") {
+      keys = ["width"];
+    } else {
+      for (key in dims) { if (own(dims, key)) { keys.push(key); } }
+    }
+    for (i = 0; i < keys.length; i++) {
+      key = keys[i];
+      if (mode === "custom") {
+        value = own(d.fields, "width") ? d.fields.width : fieldText(customWidthOf(block));
+      } else {
+        value = own(d.fields, key) ? d.fields[key] : fieldText(dims[key]);
+      }
+      full = keys.length === 1 || (keys.length % 2 === 1 && i === keys.length - 1);
+      out += '<label class="field' + (full ? " full" : "") + (state.state === "error" && state.field === key ? " bad" : "") + '" for="dim_' + attr(key) +
+        '"><span class="field-label">' + html(mode === "custom" ? "Opening width" : fieldLabel(block, key)) + '</span><span class="field-input" id="box_' + attr(key) + '">' +
+        '<input id="dim_' + attr(key) + '" data-dimension="' + attr(key) + '" type="text" inputmode="decimal" autocomplete="off" value="' + attr(value) + '">' +
+        "<em>" + html(unit) + "</em></span></label>";
+    }
+    var active = document.activeElement, activeId = active && active.id, start = null, end = null, again;
+    if (activeId && activeId.indexOf("dim_") === 0) {
+      try { start = active.selectionStart; end = active.selectionEnd; } catch (_error) { start = null; }
+    }
+    byId("dimensionFields").innerHTML = out;
+    // A host refresh can land while a field has focus; keep the caret there.
+    again = activeId && activeId.indexOf("dim_") === 0 ? byId(activeId) : null;
+    if (again && again.focus) {
+      again.focus();
+      try { if (start !== null && again.setSelectionRange) { again.setSelectionRange(start, end); } } catch (_error) { start = null; }
+    }
+    renderMessage(block);
+  }
+  function renderMessage(block) {
+    var el = byId("dimensionMessage"), state = stateOf(draftKey(block));
+    if (!state.message) { el.hidden = true; return; }
+    el.hidden = false;
+    el.textContent = state.message;
+    el.className = "message" + (state.state === "error" ? " error" : "");
+  }
+  function optionControl(block, field) {
+    var value = optionValue(block, field), choices = array(field.choices), out = "", i, short = true;
+    if (field.type === "choice") {
+      for (i = 0; i < choices.length; i++) { if (String(choices[i][1]).length > 12) { short = false; } }
+      if (choices.length <= 4 && short) {
+        out = '<div class="seg" role="radiogroup" aria-label="' + attr(field.label) + '">';
+        for (i = 0; i < choices.length; i++) {
+          out += '<button type="button" role="radio" class="seg-button option-choice' + (String(choices[i][0]) === value ? " on" : "") +
+            '" aria-checked="' + (String(choices[i][0]) === value ? "true" : "false") + '" data-option="' + attr(field.key) +
+            '" data-value="' + attr(token(choices[i][0])) + '">' + html(choices[i][1]) + "</button>";
+        }
+        return out + "</div>";
+      }
+      out = '<select data-option="' + attr(field.key) + '" aria-label="' + attr(field.label) + '">';
+      for (i = 0; i < choices.length; i++) {
+        out += '<option value="' + attr(choices[i][0]) + '"' + (String(choices[i][0]) === value ? " selected" : "") + ">" + html(choices[i][1]) + "</option>";
+      }
+      return out + "</select>";
+    }
+    if (field.type === "count") {
+      return '<div class="stepper"><button type="button" class="step-button" data-step="-1" data-for="' + attr(field.key) + '" aria-label="Fewer">&minus;</button>' +
+        '<input type="text" inputmode="numeric" data-option="' + attr(field.key) + '" aria-label="' + attr(field.label) + '" value="' + attr(value) + '">' +
+        '<button type="button" class="step-button" data-step="1" data-for="' + attr(field.key) + '" aria-label="More">+</button></div>';
+    }
+    return '<div class="unit-input"><input type="text" inputmode="decimal" data-option="' + attr(field.key) + '" aria-label="' + attr(field.label) +
+      '" value="' + attr(value) + '"><em>' + html(displayUnit().label) + "</em></div>";
+  }
+  function renderOptions(block) {
+    var fields = optionFieldsOf(block), main = "", drawing = "", i, row;
+    for (i = 0; i < fields.length; i++) {
+      row = '<div class="option"><span class="option-label">' + html(fields[i].label) + '</span><div class="option-control">' +
+        optionControl(block, fields[i]) + "</div></div>";
+      if (drawingKeys[fields[i].key]) { drawing += row; } else { main += row; }
+    }
+    byId("blockOptions").innerHTML = main;
+    byId("optionsSection").hidden = !main;
+    byId("drawingOptions").innerHTML = drawing;
+    byId("drawingSection").hidden = !drawing;
+    byId("resizeHint").textContent = block.resizeMode === "parametric" ? "Resizing regenerates the parts and keeps their construction sizes." :
+      (canLockProportions(block) ? (keepsProportions(block) ? "Resizing scales the whole symbol evenly, so circles, arcs and swings stay true." :
+        "Resizing stretches this symbol on each axis.") : "");
+  }
+  function renderAnchorPicker(block) {
+    var shown = shownBlock(block), geometry = planGeometry(shown), b = [0, -shown.d, shown.w, 0], anchor = String(placementValue("anchor", "center"));
+    var bw = Math.max(b[2] - b[0], 1), bh = Math.max(b[3] - b[1], 1), scale = Math.min(100 / bw, 60 / bh);
+    var fw = bw * scale, fh = bh * scale, fx = (128 - fw) / 2, fy = (86 - fh) / 2, out, i, p, x, y, on;
+    out = '<svg viewBox="0 0 128 86" role="radiogroup" aria-label="Insertion point"><rect class="footprint" x="' + svgNumber(fx) + '" y="' + svgNumber(fy) +
+      '" width="' + svgNumber(fw) + '" height="' + svgNumber(fh) + '"/><g class="plan ghost" transform="translate(' + svgNumber(fx) + " " + svgNumber(fy) +
+      ") scale(" + svgNumber(scale) + ") translate(" + svgNumber(-b[0]) + " " + svgNumber(-b[1]) + ')">' + penPaths(geometry.paths) + "</g>";
+    for (i = 0; i < anchorPoints.length; i++) {
+      p = anchorPoints[i]; x = fx + fw * p[1]; y = fy + fh * p[2]; on = anchor === p[0];
+      out += '<circle class="point' + (on ? " on" : "") + '" cx="' + svgNumber(x) + '" cy="' + svgNumber(y) + '" r="6" role="radio" tabindex="0" aria-checked="' +
+        (on ? "true" : "false") + '" aria-label="' + attr(anchorLabel(p[0])) + '" data-anchor="' + p[0] + '"/>';
+    }
+    byId("anchorPicker").innerHTML = out + '</svg><div class="anchor-caption">Insertion: ' + html(anchorLabel(anchor)) + "</div>";
+  }
+  function renderSwitches() {
+    var repeat = placementValue("repeat", false) === true, align = placementValue("smartAlign", true) === true;
+    byId("sheetRepeat").setAttribute("aria-checked", repeat ? "true" : "false");
+    byId("sheetAlign").setAttribute("aria-checked", align ? "true" : "false");
+    byId("settingRepeat").setAttribute("aria-checked", repeat ? "true" : "false");
+    byId("settingAlign").setAttribute("aria-checked", align ? "true" : "false");
+    renderProportionToggle(sheetBlock());
+  }
+  function renderProportionToggle(block) {
+    var row = byId("proportionalToggle");
+    row.hidden = !canLockProportions(block);
+    row.setAttribute("aria-checked", keepsProportions(block) ? "true" : "false");
+  }
+  function renderFooter(block) {
+    var blocked = !block || actionsBlocked(block), shown = block ? shownBlock(block) : null;
+    byId("placeDimensions").disabled = blocked;
+    byId("updateDimensions").disabled = blocked;
+    byId("placeCopy").disabled = blocked;
+    byId("placeDimensions").innerHTML = icons.place + html(shown ? "Place " + sizeText(shown, block) : "Place");
+    byId("drawOpening").hidden = !(block && block.drawable === true) || editingSelection;
+    byId("drawOpening").disabled = blocked;
+    byId("drawOpening").innerHTML = icons.draw + "Draw";
+    byId("updateDimensions").innerHTML = icons.check + "Update selected";
+  }
+  function renderSettings() {
+    var buttons = [], themeButtons = byId("settingsPanel").querySelectorAll ? byId("settingsPanel").querySelectorAll(".seg-button") : [], i, b;
+    for (i = 0; i < themeButtons.length; i++) { buttons.push(themeButtons[i]); }
+    for (i = 0; i < buttons.length; i++) {
+      b = buttons[i];
+      if (b.getAttribute("data-density")) { b.className = "seg-button density-button" + (b.getAttribute("data-density") === density ? " on" : ""); }
+      if (b.getAttribute("data-theme-choice")) { b.className = "seg-button theme-button" + (b.getAttribute("data-theme-choice") === theme ? " on" : ""); }
+    }
+    byId("settingAnchor").value = String(placementValue("anchor", "center"));
+    renderSwitches();
+  }
+  function renderAll(preserveScroll) {
+    afterGesture(function () { paintAll(preserveScroll); });
+  }
+  function paintAll(preserveScroll) {
+    renderSearch();
+    renderChips();
+    renderBanner();
+    renderGrid(preserveScroll);
+    renderDock();
+    renderSheet();
+  }
+
+  // ------------------------------------------------------------- menus --
+  function openMenu(anchor, items, owner) {
+    var menu = byId("menu"), out = "", i, it, rect, first;
+    for (i = 0; i < items.length; i++) {
+      it = items[i];
+      if (it === "-") { out += '<div class="menu-sep" role="separator"></div>'; continue; }
+      if (it.head) { out += '<div class="menu-head">' + html(it.head) + "</div>"; continue; }
+      if (it.remove) {
+        out += '<div class="menu-row"><button type="button" class="menu-item" role="menuitem" data-menu-action="' + attr(it.action) + '" data-value="' + attr(token(it.value || "")) +
+          '"><span class="grow">' + html(it.label) + '</span></button><button type="button" class="menu-remove" data-menu-action="' + attr(it.remove) +
+          '" data-value="' + attr(token(it.value || "")) + '" aria-label="' + attr("Delete " + it.label) + '" data-tooltip="Delete preset">&times;</button></div>';
+        continue;
+      }
+      out += '<button type="button" class="menu-item' + (it.danger ? " danger" : "") + '" role="menuitem' + (it.checkable ? "radio" : "") + '"' +
+        (it.checkable ? ' aria-checked="' + (it.checked ? "true" : "false") + '"' : "") + ' data-menu-action="' + attr(it.action) +
+        '" data-value="' + attr(token(it.value || "")) + '">' + (it.checkable ? '<span class="check">' + (it.checked ? "&#10003;" : "") + "</span>" : "") +
+        '<span class="grow">' + html(it.label) + "</span></button>";
+    }
+    menu.innerHTML = out;
+    menu.hidden = false;
+    menuOwner = owner;
+    anchor.setAttribute("aria-expanded", "true");
+    if (anchor.getBoundingClientRect) {
+      rect = anchor.getBoundingClientRect();
+      menu.style.top = Math.round(rect.bottom + 4) + "px";
+      menu.style.right = Math.max(8, Math.round(window.innerWidth - rect.right)) + "px";
+    }
+    first = menu.querySelector ? menu.querySelector(".menu-item") : null;
+    if (first && first.focus) { first.focus(); }
+  }
+  function closeMenu() {
+    var menu = byId("menu");
+    if (menu.hidden) { return false; }
+    menu.hidden = true;
+    byId("menuButton").setAttribute("aria-expanded", "false");
+    byId("sheetMenuButton").setAttribute("aria-expanded", "false");
+    menuOwner = null;
+    return true;
+  }
+  function libraryMenu() {
+    var items = [{ head: "Library" }], sources = array(data.sources), source = sourceDefinition(activeSource), i;
+    if (!validChoice(sources, "all")) { items.push({ label: "All libraries", action: "source", value: "all", checkable: true, checked: activeSource === "all" }); }
+    for (i = 0; i < sources.length; i++) {
+      if (sources[i]) { items.push({ label: sources[i].name, action: "source", value: sources[i].id, checkable: true, checked: String(sources[i].id) === activeSource }); }
+    }
+    items.push("-");
+    if (capability("add_selection")) { items.push({ label: "Save selection as block…", action: "add_selection" }); }
+    if (capability("import_pack")) { items.push({ label: "Import block pack…", action: "import_pack" }); }
+    if (capability("export_my_blocks")) { items.push({ label: "Export My Blocks…", action: "export_my_blocks" }); }
+    if (isImportedPackSource(source)) {
+      if (capability("pack_export") || capability("export_pack")) { items.push({ label: "Export this pack…", action: "export_pack", value: source.id }); }
+      items.push({ label: "Remove this pack…", action: "remove_pack", value: source.id, danger: true });
+    }
+    items.push("-");
+    items.push({ label: "Settings", action: "settings" });
+    openMenu(byId("menuButton"), items, "library");
+  }
+  function sheetMenu() {
+    var block = sheetBlock(), items = [], mode = modeOf(block), i;
+    if (!block) { return; }
+    if (mode === "dimensions" || mode === "custom") {
+      items.push({ label: "Save as personal preset…", action: "save_preset" });
+      if (personalPresets.length) {
+        items.push({ head: "Personal presets" });
+        for (i = 0; i < personalPresets.length; i++) {
+          items.push({ label: personalPresets[i].name, action: "load_preset", value: personalPresets[i].id, remove: "delete_preset" });
+        }
+        items.push("-");
+      }
+      items.push({ label: "Export scaled SVG…", action: "export_svg" });
+    }
+    if (mode !== "fixed") { items.push({ label: editingSelection ? "Reset to the selected size" : "Reset to catalog size", action: "reset" }); }
+    if (isMyBlock(block) && !editingSelection && !usingPersonalPreset) {
+      items.push("-");
+      items.push({ label: "Rename…", action: "rename", value: block.id });
+      items.push({ label: "Duplicate", action: "duplicate", value: block.id });
+      items.push({ label: "Delete from My Blocks…", action: "delete", value: block.id, danger: true });
+    }
+    if (!items.length) { items.push({ label: "No actions for this block", action: "none" }); }
+    openMenu(byId("sheetMenuButton"), items, "sheet");
+  }
+  function menuAction(action, value) {
+    var block = sheetBlock();
+    closeMenu();
+    if (action === "settings") { showSettings(true); return; }
+    if (action === "source") { setSource(value); return; }
+    if (action === "save_preset" && block && actionsBlocked(block)) { toast("Wait for a valid preview before saving."); return; }
+    if (action === "save_preset" && block) { callBridge("preset", ["save", JSON.stringify(requestFor(block))]); return; }
+    if (action === "load_preset") { callBridge("preset", ["load", JSON.stringify({ preset_id: value })]); return; }
+    if (action === "delete_preset") {
+      if (window.confirm("Delete this personal preset? This cannot be undone.")) { callBridge("preset", ["delete", JSON.stringify({ preset_id: value })]); }
+      return;
+    }
+    if (action === "export_svg" && block && actionsBlocked(block)) { toast("Wait for a valid preview before exporting."); return; }
+    if (action === "export_svg" && block) { sendDimensions("export", block); return; }
+    if (action === "reset" && block) { resetDraft(block); return; }
+    if (action === "none") { return; }
+    libraryAction(action, value);
+  }
+  function libraryAction(action, id) {
+    var source, name;
+    if (action === "delete" && !window.confirm("Delete this block from My Blocks? This cannot be undone.")) { return; }
+    if (action === "remove_pack") {
+      source = sourceDefinition(id || activeSource);
+      name = source && source.name ? String(source.name) : "this pack";
+      if (!window.confirm('Remove imported pack "' + name + '"? Its blocks will no longer appear in Plan Crafter.')) { return; }
+    }
+    if (action === "add_selection") {
+      if (window.sketchup && typeof window.sketchup.add_selection === "function") { callBridge("add_selection", [""]); }
+      else { callBridge("library_action", [action, id || ""], "libraryAction"); }
+      return;
+    }
+    callBridge("library_action", [action, id || ""], "libraryAction");
+  }
+
+  // ----------------------------------------------------------- actions --
+  function setChip(id, kind) {
+    if (kind === "view") { activeView = id; activeCat = "all"; } else { activeCat = id; activeView = "all"; }
+    query = "";
+    renderAll(false);
+    savePreference("view", activeView, false);
+    savePreference("query", "", false);
+    callBridge("cat", [activeCat]);
+  }
+  function setSource(id) {
+    if (!sourceChoice(array(data.sources), id)) { return; }
+    activeSource = String(id); activeCat = "all"; activeView = "all";
+    clearSheet();
+    selectedId = null;
+    renderAll(false);
+    callBridge("source", [activeSource]);
+  }
+  function clearFilters(focusSearch) {
+    query = ""; activeCat = "all"; activeView = "all";
+    renderAll(false);
+    savePreference("query", "", false);
+    savePreference("view", "all", false);
+    callBridge("cat", ["all"]);
+    if (focusSearch) { byId("search").focus(); }
+  }
+  function clearSheet() {
+    if (dimensionTimer) { window.clearTimeout(dimensionTimer); dimensionTimer = null; }
+    editingSelection = false; usingPersonalPreset = false; dimensionBlock = null;
+    sheetOpen = false;
+    dimensionSequence += 1;
+  }
+  function selectBlock(id) {
+    var block = blockById(id);
+    if (!block) { return; }
+    if (editingSelection || usingPersonalPreset) { clearSheet(); }
+    if (String(selectedId) !== String(block.id)) { dimensionSequence += 1; }
+    selectedId = block.id;
+    if (stateOf(draftKey(block)).state === "pending") { queuePreview(block); }
+    if (block.custom && !block.dimensions && !own(customWidths, block.id)) { customWidths[block.id] = defaultCustomWidth(block); }
+    updateTileStates(); renderDock(); renderSheet();
+    // While placing, choosing another block swaps it into the running tool.
+    if (placementIsActive() && String(activePlacementId()) !== String(block.id)) { placeBlock(block); }
+  }
+  function openSheet() {
+    var block = sheetBlock();
+    if (!block) { return; }
+    sheetOpen = true;
+    byId("drawingSection").open = false;
+    if (modeOf(block) === "custom" && !customPreviews[block.id]) { requestCustomPreview(block); }
+    renderBanner(); renderSheet();
+    byId("sheetBody").scrollTop = 0;
+    byId("closeSheet").focus();
+  }
+  function closeSheet(keepEdit) {
+    var returnId = selectedId;
+    if (!keepEdit && (editingSelection || usingPersonalPreset)) { clearSheet(); }
+    sheetOpen = false;
+    renderBanner(); renderSheet(); renderDock(); renderGrid(true);
+    if (returnId !== null) { focusTile(returnId); }
+  }
+  function placeBlock(block) {
+    var key, mode, payload;
+    if (!block) { return; }
+    mode = modeOf(block); key = draftKey(block);
+    if (actionsBlocked(block)) { return; }
+    if (mode === "custom") {
+      payload = { id: block.id, width: customWidthOf(block), repeat: placementValue("repeat", false) === true,
+        anchor: String(placementValue("anchor", "center")), angle: finite(placementValue("angleOffset", placementValue("angle", 0)), 0),
+        flip: placementValue("flip", false) === true, smartAlign: placementValue("smartAlign", true) === true };
+      if (isEdited(key)) { payload.configuration = optionConfig(block); }
+      callBridge("place", [JSON.stringify(payload)]);
+    } else if (mode === "dimensions" && (isEdited(key) || editingSelection || usingPersonalPreset)) {
+      sendDimensions("place", block);
+    } else {
+      callBridge("place", [block.id]);
+    }
+    if (sheetOpen) { sheetOpen = false; renderBanner(); renderSheet(); }
+    renderDock();
+  }
+  // Draw starts the viewport tool that sizes the opening from two jamb
+  // clicks; the sheet's edited options (frame, panels, pens) go with it.
+  function drawBlock(block) {
+    var payload;
+    if (!block || block.drawable !== true || actionsBlocked(block)) { return; }
+    payload = { id: block.id };
+    if (usingPersonalPreset) { payload.personal = true; }
+    if (isEdited(draftKey(block))) {
+      // Sizes typed in the sheet go with the options: the drawn line sets
+      // the length, the sheet keeps the depth (a wardrobe's, a wall's).
+      payload.configuration = optionConfig(block);
+      if (modeOf(block) === "dimensions") { payload.dimensions = requestFor(block).dimensions; }
+    }
+    callBridge("draw_opening", [JSON.stringify(payload)]);
+    if (sheetOpen) { sheetOpen = false; renderBanner(); renderSheet(); }
+    renderDock();
+  }
+  function toggleFavorite(id) {
+    var favorites = array(data.favorites).slice(0), enabled = !idIn(favorites, id), i;
+    if (enabled) { favorites.unshift(id); }
+    else { for (i = favorites.length - 1; i >= 0; i--) { if (String(favorites[i]) === String(id)) { favorites.splice(i, 1); } } }
+    data.favorites = favorites;
+    callBridge("favorite", [id, enabled]);
+    renderChips(); renderGrid(true);
+  }
+  function placementAction(action, value) {
+    var delivered;
+    if (!data || !placementIsActive()) { return false; }
+    if (action !== "cancel" && action !== "done" && !activePlacementId()) { return false; }
+    delivered = callBridge("placement_action", value === undefined ? [action] : [action, value], "placementAction");
+    if (action === "cancel" || action === "done") {
+      if (data.placement) { data.placement.active = false; }
+      renderDock(); renderGrid(true);
+    }
+    return delivered;
+  }
+  function setToggle(name, enabled) {
+    if (placementIsActive() && placementAction(name, enabled)) {
+      if (data.placement) { data.placement[name] = enabled; }
+    }
+    setPreference(name, enabled);
+    renderSwitches(); renderDock();
+  }
+  function toggleProportions() {
+    var block = sheetBlock(), key;
+    if (!block) { return; }
+    key = draftKey(block);
+    setPreference("proportional", !keepsProportions(block));
+    renderSwitches(); renderOptions(block);
+    // Turning the lock on re-fits an edited size to the symbol's proportions.
+    if (isEdited(key)) {
+      if (!drivers[key]) { drivers[key] = "width"; }
+      queuePreview(block);
+    }
+  }
+  function setAnchor(anchor) {
+    if (placementIsActive()) { placementAction("anchor", anchor); }
+    setPreference("anchor", anchor);
+    if (sheetBlock()) { renderAnchorPicker(sheetBlock()); }
+    byId("settingAnchor").value = anchor;
+  }
+
+  // ------------------------------------------------- dimension requests --
+  function optionConfig(block) {
+    var fields = optionFieldsOf(block), config = {}, i;
+    for (i = 0; i < fields.length; i++) { config[fields[i].key] = optionValue(block, fields[i]); }
+    return config;
+  }
+  function queuePreview(block) {
+    var key = draftKey(block);
+    if (modeOf(block) === "custom") { requestCustomPreview(block); renderPreview(block); return; }
+    draftStates[key] = { state: "pending", message: "" };
+    dimensionSequence += 1;
+    if (dimensionTimer) { window.clearTimeout(dimensionTimer); }
+    dimensionTimer = window.setTimeout(function () { dimensionTimer = null; sendDimensions("preview", block); }, 180);
+    // The previous error no longer describes the draft being checked.
+    renderMessage(block); markField(block); renderFooter(block); renderDock();
+    byId("detailPreview").className = "preview pending";
+  }
+  function sendDimensions(action, block) {
+    if (!block) { return; }
+    if (dimensionTimer) { window.clearTimeout(dimensionTimer); dimensionTimer = null; }
+    dimensionSequence += 1;
+    if (action === "preview") {
+      draftStates[draftKey(block)] = { state: "pending", message: "" };
+    } else if (action !== "export") {
+      // Placing and updating are not idempotent: a double click before the
+      // reply lands would insert a second component or resize twice.
+      draftStates[draftKey(block)] = { state: "busy", message: "" };
+      byId("placeDimensions").disabled = true;
+      byId("updateDimensions").disabled = true;
+      byId("placeCopy").disabled = true;
+    }
+    callBridge("dimensions", [JSON.stringify(requestFor(block)), action]);
+  }
+  function resetDraft(block) {
+    dimensionSequence += 1;
+    if (dimensionTimer) { window.clearTimeout(dimensionTimer); dimensionTimer = null; }
+    var key = draftKey(block);
+    delete drafts[key]; delete previews[key]; delete draftStates[key]; delete drivers[key];
+    if (modeOf(block) === "custom") {
+      customWidths[block.id] = defaultCustomWidth(block);
+      delete customPreviews[block.id];
+      requestCustomPreview(block);
+    }
+    renderSheet(); renderDock(); renderGrid(true);
+    toast(editingSelection ? "Restored the selected component's sizes" : "Restored catalog sizes");
+  }
+  function applySize(block, index) {
+    var size = array(block.standardSizes)[index], d, key;
+    if (!size) { return; }
+    d = draftFor(draftKey(block));
+    if (modeOf(block) === "custom") {
+      customWidths[block.id] = finite(size.dimensions.width, customWidthOf(block));
+      delete d.fields.width;
+      requestCustomPreview(block);
+      renderSheet(); renderDock();
+      return;
+    }
+    delete drivers[draftKey(block)];
+    for (key in size.dimensions) { if (own(size.dimensions, key)) { d.fields[key] = fieldText(size.dimensions[key]); } }
+    for (key in (size.options || {})) { if (own(size.options, key)) { d.options[key] = String(size.options[key]); } }
+    renderFields(block); renderOptions(block);
+    queuePreview(block);
+  }
+  function customInput(block, text) {
+    var unit = displayUnit(), bounds = customBounds(block), key = draftKey(block), value = finite(text, NaN) * unit.mm_per;
+    var explicit = String(text).trim().match(/^([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(mm|cm|m|in|ft|yd|'|")$/i);
+    if (explicit) { value = Number(explicit[1].replace(",", ".")) * ({mm:1,cm:10,m:1000,in:25.4,ft:304.8,yd:914.4,"'":304.8,'"':25.4})[explicit[2].toLowerCase()]; }
+    draftFor(key).fields.width = text;
+    if (!isFinite(value) || value < bounds.min || value > bounds.max) {
+      customRequests[block.id] = null;
+      draftStates[key] = { state: "error", field: "width", message: "Enter " + fmtLen(bounds.min) + "–" + fmtLen(bounds.max) + " " + unit.label + "." };
+      renderMessage(block); markField(block); renderFooter(block); renderDock();
+      return;
+    }
+    customWidths[block.id] = value;
+    requestCustomPreview(block);
+  }
+  function requestCustomPreview(block) {
+    var key = draftKey(block), width = customWidthOf(block), cached = customPreviews[block.id], config = JSON.stringify(optionConfig(block));
+    customRequests[block.id] = config;
+    if (cached && Math.abs(cached.width - width) <= 0.001 && cached.config === config) {
+      draftStates[key] = { state: "ready", message: "" };
+      renderPreview(block); renderMessage(block); markField(block); renderFooter(block); renderDock(); renderSizes(block);
+      return;
+    }
+    draftStates[key] = { state: "pending", message: "" };
+    renderMessage(block); markField(block); renderFooter(block); renderDock();
+    if (customPreviewTimer) { window.clearTimeout(customPreviewTimer); }
+    customPreviewTimer = window.setTimeout(function () { customPreviewTimer = null; callBridge("custom_preview", [block.id, width, config]); }, 100);
+  }
+  function markField(block) {
+    var state = stateOf(draftKey(block)), labels = byId("dimensionFields").querySelectorAll ? byId("dimensionFields").querySelectorAll(".field") : [], i, key;
+    for (i = 0; i < labels.length; i++) {
+      key = labels[i].getAttribute("for") ? labels[i].getAttribute("for").replace(/^dim_/, "") : "";
+      labels[i].className = labels[i].className.replace(/\s*\bbad\b/g, "") + (state.state === "error" && state.field === key ? " bad" : "");
+    }
+  }
+  function hotDimension(key, on) {
+    var preview = byId("detailPreview"), paths = preview.querySelectorAll ? preview.querySelectorAll(".dim-" + key) : [], i;
+    for (i = 0; i < paths.length; i++) { paths[i].setAttribute("class", "dim dim-" + key + (on ? " hot" : "")); }
+  }
+  function showSettings(show) {
+    byId("settingsPanel").hidden = !show;
+    if (show) { renderSettings(); }
+    byId(show ? "closeSettings" : "menuButton").focus();
+  }
+  function applyTheme(value, persist) {
+    theme = value === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
+    if (!persist) { return; }
+    try { window.localStorage.setItem("planCrafterTheme", theme); }
+    catch (_error) { byId("settingNotice").textContent = "Appearance applies for this session."; }
+  }
+
+  // ------------------------------------------------------------ events --
+  var switchedOnFirstClick = null;
+  document.addEventListener("click", function (event) {
+    var target = event.target, el, block, action, amount;
+    if (!closest(target, "menu") && !closest(target, "icon-button") && closeMenu()) { return; }
+    el = closest(target, "menu-item") || closest(target, "menu-remove");
+    if (el) { menuAction(el.getAttribute("data-menu-action"), untoken(el.getAttribute("data-value"))); return; }
+    el = closest(target, "favorite-button");
+    if (el) { toggleFavorite(untoken(el.getAttribute("data-id"))); return; }
+    el = closest(target, "tile");
+    if (el) {
+      var tileId = untoken(el.getAttribute("data-id"));
+      if (event.detail > 1) { return; }
+      switchedOnFirstClick = placementIsActive() && String(activePlacementId()) !== String(tileId) ? tileId : null;
+      selectBlock(tileId); return;
+    }
+    el = closest(target, "chip");
+    if (el) { setChip(untoken(el.getAttribute("data-chip")), el.getAttribute("data-chip-kind")); return; }
+    el = closest(target, "placement-button");
+    if (el) {
+      action = el.getAttribute("data-placement-action");
+      amount = undefined;
+      if (action === "rotate") {
+        // Number(null) is 0, so an absent data-value must fall back explicitly
+        // rather than rotating by nothing.
+        amount = el.getAttribute("data-value");
+        amount = (amount === null || amount === "") ? 90 : finite(amount, 90);
+      } else if (action === "thickness") {
+        amount = finite(el.getAttribute("data-value"), 200);
+      } else if (action === "anchor" || action === "face") {
+        amount = action === "face" ? el.getAttribute("data-value") : untoken(el.getAttribute("data-value"));
+      } else if (action === "repeat" || action === "flip" || action === "smartAlign") {
+        amount = placementValue(action, action === "smartAlign") !== true;
+      }
+      placementAction(action, amount);
+      return;
+    }
+    el = closest(target, "size-chip");
+    if (el && sheetBlock()) { applySize(sheetBlock(), finite(el.getAttribute("data-size"), -1)); return; }
+    el = closest(target, "option-choice");
+    if (el && sheetBlock()) {
+      block = sheetBlock();
+      draftFor(draftKey(block)).options[el.getAttribute("data-option")] = untoken(el.getAttribute("data-value"));
+      renderOptions(block); queuePreview(block);
+      return;
+    }
+    el = closest(target, "step-button");
+    if (el && sheetBlock()) { stepOption(sheetBlock(), el.getAttribute("data-for"), finite(el.getAttribute("data-step"), 0)); return; }
+    el = closest(target, "density-button");
+    if (el) {
+      density = el.getAttribute("data-density") === "compact" ? "compact" : "comfortable";
+      renderGrid(true); renderSettings(); savePreference("density", density, false);
+      return;
+    }
+    el = closest(target, "theme-button");
+    if (el) { applyTheme(el.getAttribute("data-theme-choice"), true); renderSettings(); return; }
+    el = closest(target, "reset-filters");
+    if (el) { clearFilters(true); return; }
+    if (target && target.getAttribute) {
+      if (target.getAttribute("data-anchor")) { setAnchor(target.getAttribute("data-anchor")); return; }
+      if (target.getAttribute("data-dimension-jump")) { jumpDimension(target.getAttribute("data-dimension-jump")); return; }
+    }
+    el = target;
+    while (el && el !== document.body && !el.id) { el = el.parentNode; }
+    switch (el && el.id) {
+      case "menuButton": if (menuOwner === "library") { closeMenu(); } else { closeMenu(); libraryMenu(); } break;
+      case "sheetMenuButton": if (menuOwner === "sheet") { closeMenu(); } else { closeMenu(); sheetMenu(); } break;
+      case "clearSearch": query = ""; renderAll(false); savePreference("query", "", false); byId("search").focus(); break;
+      case "editSelection": callBridge("load_edit_selection", []); break;
+      case "replaceSelection": replaceBlock(sheetBlock()); break;
+      case "dockAdjust": case "dockInfo": openSheet(); break;
+      case "dockPlace": placeBlock(sheetBlock()); break;
+      case "dockDraw": case "drawOpening": drawBlock(sheetBlock()); break;
+      case "closeSheet": closeSheet(false); break;
+      case "placeDimensions": placeBlock(sheetBlock()); break;
+      case "placeCopy": if (sheetBlock()) { sendDimensions("place", sheetBlock()); } break;
+      case "updateDimensions": if (sheetBlock()) { sendDimensions("update", sheetBlock()); } break;
+      case "resetDimensions": if (sheetBlock()) { resetDraft(sheetBlock()); } break;
+      case "sheetRepeat": case "settingRepeat": setToggle("repeat", placementValue("repeat", false) !== true); break;
+      case "proportionalToggle": toggleProportions(); break;
+      case "sheetAlign": case "settingAlign": setToggle("smartAlign", placementValue("smartAlign", true) !== true); break;
+      case "closeSettings": showSettings(false); break;
+      default: break;
+    }
+  });
+  document.addEventListener("dblclick", function (event) {
+    var tile = closest(event.target, "tile");
+    if (tile && !closest(event.target, "favorite-button")) {
+      selectedId = untoken(tile.getAttribute("data-id"));
+      if (switchedOnFirstClick === selectedId) { return; }
+      updateTileStates();
+      placeBlock(blockById(selectedId));
+    }
+  });
+  function jumpDimension(key) {
+    var input = byId("dim_" + key);
+    if (input) { input.focus(); if (input.select) { input.select(); } }
+  }
+  function stepOption(block, key, step) {
+    var fields = optionFieldsOf(block), field = null, value, i;
+    for (i = 0; i < fields.length; i++) { if (fields[i].key === key) { field = fields[i]; } }
+    if (!field) { return; }
+    value = Math.round(finite(optionValue(block, field), field.min || 0) + step);
+    value = Math.max(finite(field.min, value), Math.min(finite(field.max, value), value));
+    draftFor(draftKey(block)).options[key] = String(value);
+    renderOptions(block); queuePreview(block);
+  }
+  document.addEventListener("input", function (event) {
+    var target = event.target, block = sheetBlock(), key, d;
+    if (!target) { return; }
+    if (target.id === "search") {
+      query = target.value || "";
+      renderSearch(); renderChips(); renderGrid(false);
+      savePreference("query", query, true);
+      return;
+    }
+    if (!block) { return; }
+    key = target.getAttribute && target.getAttribute("data-dimension");
+    if (key) {
+      if (modeOf(block) === "custom") { customInput(block, target.value); return; }
+      draftFor(draftKey(block)).fields[key] = target.value;
+      drivers[draftKey(block)] = key;
+      queuePreview(block);
+      return;
+    }
+    key = target.getAttribute && target.getAttribute("data-option");
+    if (key && target.tagName !== "SELECT") {
+      d = draftFor(draftKey(block));
+      d.options[key] = target.value;
+      queuePreview(block);
+    }
+  });
+  document.addEventListener("change", function (event) {
+    var target = event.target, block = sheetBlock(), key, d;
+    if (!target) { return; }
+    if (target.id === "roomFilter") { setChip(target.value, "room"); afterGesture(function () { if (byId("roomFilter")) { byId("roomFilter").focus(); } }); return; }
+    if (target.id === "settingAnchor") { setAnchor(target.value); return; }
+    key = target.getAttribute && target.getAttribute("data-option");
+    if (key && target.tagName === "SELECT" && block) {
+      d = draftFor(draftKey(block));
+      d.options[key] = target.value;
+      if (key === "drawing_scale") { d.options.detail = /^(100|200)$/.test(target.value) ? "simple" : "detailed"; renderOptions(block); }
+      queuePreview(block);
+    }
+  });
+  document.addEventListener("focusin", function (event) {
+    var target = event.target, key = target && target.getAttribute ? target.getAttribute("data-dimension") : null;
+    if (target && target.id === "search") { byId("searchBox").className = "search focus"; }
+    if (key) { hotDimension(key, true); if (byId("box_" + key)) { byId("box_" + key).className = "field-input focus"; } }
+  });
+  document.addEventListener("focusout", function (event) {
+    var target = event.target, key = target && target.getAttribute ? target.getAttribute("data-dimension") : null;
+    if (target && target.id === "search") { byId("searchBox").className = "search"; }
+    if (key) { hotDimension(key, false); if (byId("box_" + key)) { byId("box_" + key).className = "field-input"; } }
+  });
+
+  function visibleColumnCount() { return density === "compact" ? 3 : 2; }
+  function focusRelative(tile, key) {
+    var grid = byId("grid"), tiles = grid.querySelectorAll ? grid.querySelectorAll(".tile") : [], index = -1, next, i, columns = visibleColumnCount();
+    for (i = 0; i < tiles.length; i++) { if (tiles[i] === tile) { index = i; break; } }
+    if (index < 0) { return; }
+    next = index;
+    if (key === "ArrowRight") { next += 1; }
+    if (key === "ArrowLeft") { next -= 1; }
+    if (key === "ArrowDown") { next += columns; }
+    if (key === "ArrowUp") { next -= columns; }
+    if (key === "Home") { next = 0; }
+    if (key === "End") { next = tiles.length - 1; }
+    next = Math.max(0, Math.min(tiles.length - 1, next));
+    if (tiles[next]) { selectBlock(untoken(tiles[next].getAttribute("data-id"))); focusTile(untoken(tiles[next].getAttribute("data-id"))); }
+  }
+  document.addEventListener("keydown", function (event) {
+    var key = event.key || "", target = event.target, tile = closest(target, "tile"), typing, navigationKey = "", controls, first, last;
+    typing = !!target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA");
+    if (!byId("settingsPanel").hidden && (key === "Tab" || event.keyCode === 9)) {
+      controls = byId("settingsPanel").querySelectorAll("button,input,select");
+      first = controls[0]; last = controls[controls.length - 1];
+      if (event.shiftKey && target === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && target === last) { event.preventDefault(); first.focus(); }
+      return;
+    }
+    if (!byId("settingsPanel").hidden && key !== "Escape") { return; }
+    if ((key === "/" || ((event.ctrlKey || event.metaKey) && (key === "f" || key === "F"))) && !typing) {
+      event.preventDefault(); byId("search").focus(); return;
+    }
+    if (key === "Escape" || event.keyCode === 27) {
+      if (closeMenu()) { event.preventDefault(); return; }
+      if (!byId("settingsPanel").hidden) { showSettings(false); return; }
+      if (sheetOpen) { event.preventDefault(); closeSheet(false); return; }
+      if (placementIsActive()) { event.preventDefault(); placementAction(data.placement.mode === "draw" ? "escape" : "cancel"); return; }
+      if (normalize(query)) { event.preventDefault(); query = ""; renderAll(false); savePreference("query", "", false); return; }
+      if (selectedId !== null) { event.preventDefault(); selectedId = null; renderGrid(true); renderDock(); }
+      return;
+    }
+    if (target && target.getAttribute && target.getAttribute("data-dimension-jump") && (event.keyCode === 13 || event.keyCode === 32)) {
+      event.preventDefault(); jumpDimension(target.getAttribute("data-dimension-jump")); return;
+    }
+    if (target && target.getAttribute && target.getAttribute("data-anchor") && (event.keyCode === 13 || event.keyCode === 32)) {
+      event.preventDefault(); setAnchor(target.getAttribute("data-anchor")); return;
+    }
+    if (tile && target === tile && (event.keyCode === 13 || key === "Enter")) {
+      event.preventDefault(); selectedId = untoken(tile.getAttribute("data-id")); placeBlock(blockById(selectedId)); return;
+    }
+    if (tile && target === tile && (event.keyCode === 32 || key === " ")) {
+      event.preventDefault(); selectBlock(untoken(tile.getAttribute("data-id"))); openSheet(); return;
+    }
+    if (key.indexOf("Arrow") === 0 || key === "Home" || key === "End") { navigationKey = key; }
+    if (event.keyCode === 37) { navigationKey = "ArrowLeft"; }
+    if (event.keyCode === 38) { navigationKey = "ArrowUp"; }
+    if (event.keyCode === 39) { navigationKey = "ArrowRight"; }
+    if (event.keyCode === 40) { navigationKey = "ArrowDown"; }
+    if (event.keyCode === 36) { navigationKey = "Home"; }
+    if (event.keyCode === 35) { navigationKey = "End"; }
+    if (tile && navigationKey) { event.preventDefault(); focusRelative(tile, navigationKey); return; }
+    if (!typing && activePlacementId() && (key === "r" || key === "R")) {
+      event.preventDefault(); placementAction("repeat", placementValue("repeat", false) !== true); return;
+    }
+    if (!typing && activePlacementId() && (key === "f" || key === "F")) {
+      event.preventDefault(); placementAction("flip");
+    }
+  });
+
+  try { applyTheme(window.localStorage.getItem("planCrafterTheme") || "light", false); }
+  catch (_error) { applyTheme("light", false); /* Storage can be disabled by the host. */ }
+
+  function mergePayload(payload) {
+    var key;
+    for (key in payload) {
+      if (key !== "__proto__" && key !== "constructor" && key !== "prototype" && own(payload, key)) { data[key] = payload[key]; }
+    }
+  }
+  function normalizeData() {
+    data.categories = array(data.categories); data.blocks = array(data.blocks);
+    data.favorites = array(data.favorites); data.recents = array(data.recents);
+    data.sources = array(data.sources);
+  }
+  // Ruby names the card a reply answers; a width-only card's regenerated
+  // block carries its own generated id, so the card id is matched first.
+  // With the lock on, the field that was not typed in shows the size the
+  // whole symbol scaled to, so both fields always describe one true scale.
+  function syncProportion(key, previewBlock) {
+    var block = sheetBlock(), driver = drivers[key], other, dims = previewBlock && previewBlock.dimensions;
+    if (!block || draftKey(block) !== key || !driver || !keepsProportions(block) || !dims) { return; }
+    other = driver === "width" ? "depth" : "width";
+    if (!own(dims, other)) { return; }
+    draftFor(key).fields[other] = fieldText(dims[other]);
+    renderFields(block);
+  }
+  function currentKeyFor(payloadBlock, cardId) {
+    var block = sheetBlock(), id = cardId !== undefined && cardId !== null ? cardId : (payloadBlock ? payloadBlock.id : null);
+    return block && payloadBlock && String(block.id) === String(id) ? draftKey(block) : null;
+  }
+
+  return {
+    init: function (payload) {
+      var firstInit = data === null, prefs, priorCat = activeCat, priorSource = activeSource, priorView = activeView, sourceChanged = false;
+      data = payload || {};
+      normalizeData();
+      personalPresets = array(data.personalPresets);
+      modelSelection = data.modelSelection || { count: 0 };
+      prefs = data.preferences || {};
+      if (firstInit) {
+        activeCat = validChoice(data.categories, data.lastCat) ? String(data.lastCat) : "all";
+        activeView = /^(all|recent|favorites)$/.test(String(prefs.view || "")) ? String(prefs.view) : "all";
+        if (activeView !== "all") { activeCat = "all"; }
+        query = String(prefs.query || "");
+        density = prefs.density === "comfortable" || prefs.density === "spacious" ? "comfortable" : "compact";
+        activeSource = String(data.activeSource || (data.sources[0] ? data.sources[0].id : "all"));
+        if (!sourceChoice(data.sources, activeSource)) { activeSource = String(data.sources[0] ? data.sources[0].id : "all"); }
+      } else {
+        activeCat = priorCat === "all" || validChoice(data.categories, priorCat) ? priorCat : "all";
+        activeView = priorView;
+        activeSource = sourceChoice(data.sources, data.activeSource) ? String(data.activeSource) :
+          (sourceChoice(data.sources, priorSource) ? priorSource : String(data.sources[0] ? data.sources[0].id : "all"));
+        sourceChanged = activeSource !== priorSource;
+        if (sourceChanged) { activeCat = "all"; activeView = "all"; selectedId = null; clearSheet(); }
+      }
+      if (selectedId !== null && !blockById(selectedId) && !editingSelection && !usingPersonalPreset) { selectedId = null; sheetOpen = false; }
+      byId("about").textContent = "Version " + (data.version || "") + " · build " + (data.build || "");
+      renderAll(!firstInit && !sourceChanged);
+      renderSettings();
+    },
+    updateLibrary: function (payload) {
+      var requested;
+      if (!data || !payload) { return; }
+      requested = payload.activeSource;
+      if (payload.unit && data.unit && payload.unit.mm_per !== data.unit.mm_per) {
+        var ratio = data.unit.mm_per / payload.unit.mm_per;
+        Object.keys(drafts).forEach(function (key) {
+          var draft = drafts[key];
+          function convert(fields, name) {
+            var raw = String(fields[name]).trim();
+            if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw)) { fields[name] = String(Number(raw) * ratio); }
+          }
+          Object.keys(draft.fields).forEach(function (name) { convert(draft.fields, name); });
+          ["spacing","clearance_size","frame","frame_depth","door_width"].forEach(function (name) {
+            if (own(draft.options, name)) { convert(draft.options, name); }
+          });
+        });
+      }
+      mergePayload(payload);
+      if (data.libraries && payload.currentModel) { data.libraries.current_model = payload.currentModel; }
+      normalizeData();
+      if (sourceChoice(data.sources, requested) && String(requested) !== activeSource) {
+        activeSource = String(requested); activeCat = "all"; activeView = "all"; selectedId = null; clearSheet();
+      }
+      renderAll(true);
+    },
+    faceDraftStatus: function (message, error) { toast(message, error); },
+    notify: function (message) { toast(String(message || "")); },
+    updatePlacement: function (payload) {
+      var prior;
+      if (!data) { return; }
+      prior = activePlacementId();
+      data.placement = payload || {};
+      if (payload && payload.preferences) { data.preferences = payload.preferences; }
+      if (placementIsActive()) { releaseBusy(); }
+      if (placementIsActive() && sheetOpen) { sheetOpen = false; renderBanner(); renderSheet(); }
+      renderDock(); renderSwitches();
+      if (String(prior) !== String(activePlacementId())) { renderGrid(true); }
+    },
+    modelSelection: function (summary) {
+      if (editingSelection) { clearSheet(); renderAll(true); }
+      modelSelection = summary || { count: 0 };
+      renderBanner();
+    },
+    dimensionsReady: function (payload) {
+      var key;
+      if (!payload || payload.sequence !== dimensionSequence || !payload.block) { return; }
+      key = currentKeyFor(payload.block, payload.id);
+      if (!key) { return; }
+      previews[key] = payload.block;
+      draftStates[key] = { state: "ready", message: "" };
+      syncProportion(key, payload.block);
+      renderPreview(sheetBlock()); renderMessage(sheetBlock()); markField(sheetBlock()); renderSizes(sheetBlock());
+      renderAnchorPicker(sheetBlock()); renderFooter(sheetBlock()); renderDock();
+      if (!editingSelection && !usingPersonalPreset) { refreshTile(sheetBlock()); }
+    },
+    dimensionStatus: function (message, error, sequence, invalidatesDraft) {
+      var block = sheetBlock(), key = block ? draftKey(block) : null;
+      if (sequence !== undefined && sequence !== null && sequence !== dimensionSequence) { return; }
+      if (error && invalidatesDraft === true && key) {
+        draftStates[key] = { state: "error", message: String(message || "Check the sizes."), field: null };
+        if (block) { renderPreview(block); renderMessage(block); renderFooter(block); }
+        renderDock();
+        return;
+      }
+      releaseBusy();
+      if (block) { renderFooter(block); }
+      renderDock();
+      if (error) { toast(String(message || "That did not work."), true); return; }
+      if (editingSelection && /updated/i.test(String(message))) {
+        clearSheet(); renderAll(true);
+      }
+      if (message) { toast(String(message)); }
+    },
+    editSelection: function (block) {
+      if (!block) { return; }
+      dimensionSequence += 1;
+      editingSelection = true; usingPersonalPreset = false; dimensionBlock = block;
+      delete drafts[draftKey(block)]; delete previews[draftKey(block)]; delete draftStates[draftKey(block)];
+      sheetOpen = true;
+      renderAll(true);
+      byId("sheetBody").scrollTop = 0;
+      byId("closeSheet").focus();
+    },
+    presetLoaded: function (block) {
+      if (!block) { return; }
+      dimensionSequence += 1;
+      editingSelection = false; usingPersonalPreset = true; dimensionBlock = block;
+      delete drafts[draftKey(block)]; delete previews[draftKey(block)]; delete draftStates[draftKey(block)];
+      sheetOpen = true;
+      renderAll(true);
+      byId("sheetBody").scrollTop = 0;
+    },
+    presetsReady: function (values) {
+      personalPresets = array(values);
+    },
+    updateCustomPreview: function (payload) {
+      var block = sheetBlock() || blockById(payload && payload.id), width, key;
+      if (!data || !payload || !payload.block || !block || String(block.id) !== String(payload.id)) { return; }
+      width = finite(payload.width, NaN);
+      if (!isFinite(width) || Math.abs(width - customWidthOf(block)) > 0.001) { return; }
+      if (customRequests[block.id] === null || (payload.requestConfig && payload.requestConfig !== customRequests[block.id])) { return; }
+      customPreviews[block.id] = { width: width, block: payload.block, config: customRequests[block.id] || JSON.stringify(optionConfig(block)) };
+      key = draftKey(block);
+      draftStates[key] = { state: "ready", message: "" };
+      renderPreview(block); renderMessage(block); markField(block); renderFooter(block); renderSizes(block); renderDock(); refreshTile(block);
+    },
+    // Ruby could not build the requested geometry. Say so, rather than leaving
+    // Place disabled forever on a preview that will never arrive.
+    customPreviewFailed: function (payload) {
+      var block = sheetBlock(), width;
+      if (!data || !payload || !block || String(block.id) !== String(payload.id)) { return; }
+      width = finite(payload.width, NaN);
+      // A delayed failure for an older width must not invalidate a newer
+      // request for the same card.
+      if (!isFinite(width) || Math.abs(width - customWidthOf(block)) > 0.001) { return; }
+      if (customRequests[block.id] === null || (payload.requestConfig && payload.requestConfig !== customRequests[block.id])) { return; }
+      if (customPreviewTimer) { window.clearTimeout(customPreviewTimer); customPreviewTimer = null; }
+      delete customPreviews[block.id];
+      draftStates[draftKey(block)] = { state: "error", field: "width", message: "That width could not be generated. Try another value." };
+      renderPreview(block); renderMessage(block); markField(block); renderFooter(block); renderDock();
+    },
+    refresh: function () {
+      if (data) { callBridge("refresh", []); }
+    },
+    // Returning to the panel asks for the small drifting pieces only. A full
+    // refresh here would resend every drawing in the library and rebuild the
+    // card list underneath the click that brought focus back, which is why the
+    // first card picked after a placement used to do nothing.
+    sync: function () {
+      if (data) { callBridge("sync", []); }
+    }
+  };
+})();
+
+(function () {
+  var tip = document.getElementById("tooltip"), active = null, previous = null, timer = null;
+  function hide() {
+    if (timer) { window.clearTimeout(timer); timer = null; }
+    tip.hidden = true;
+    if (active) {
+      if (previous) { active.setAttribute("aria-describedby", previous); } else { active.removeAttribute("aria-describedby"); }
+    }
+    active = null;
+  }
+  function show(event) {
+    var el = event.target;
+    while (el && el.getAttribute && !el.getAttribute("data-tooltip")) { el = el.parentNode; }
+    hide();
+    if (!el || !el.getAttribute || !el.getAttribute("data-tooltip")) { return; }
+    active = el; previous = el.getAttribute("aria-describedby");
+    function display() {
+      var rect, top;
+      if (!active) { return; }
+      rect = active.getBoundingClientRect();
+      tip.textContent = active.getAttribute("data-tooltip"); tip.hidden = false;
+      active.setAttribute("aria-describedby", (previous ? previous + " " : "") + "tooltip");
+      tip.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8)) + "px";
+      top = rect.bottom + 6;
+      if (top + tip.offsetHeight > window.innerHeight - 8) { top = rect.top - tip.offsetHeight - 6; }
+      tip.style.top = Math.max(8, top) + "px";
+    }
+    if (event.type === "focusin") { display(); } else { timer = window.setTimeout(display, 350); }
+  }
+  document.addEventListener("mouseover", show); document.addEventListener("focusin", show);
+  ["mouseout", "focusout", "mousedown", "scroll"].forEach(function (name) { document.addEventListener(name, hide, true); });
+  document.addEventListener("keydown", function (e) { if (e.keyCode === 27) { hide(); } });
+  window.addEventListener("blur", hide); window.addEventListener("resize", hide);
+})();
+
+window.onload = function () { callReady(); };
+function callReady() {
+  if (window.sketchup && window.sketchup.ready) { window.sketchup.ready(); }
+}
+window.onfocus = function () { CD.sync(); };
+</script>
+</body>
+</html>

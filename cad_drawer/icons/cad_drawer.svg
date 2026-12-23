@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Plan Crafter — open plan</title>
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M10 54V10H54V38H32V54" stroke="#315f87" stroke-width="6"/>
+    <path d="M32 10V20M32 38V30H54" stroke="#315f87" stroke-width="4"/>
+    <path d="M10 32H26M10 32A16 16 0 0 0 26 16" stroke="#d18b39" stroke-width="3"/>
+    <path d="M42 48H54M48 42V54" stroke="#d18b39" stroke-width="3"/>
+  </g>
+</svg>
